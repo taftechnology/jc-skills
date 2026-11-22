@@ -12,11 +12,11 @@ in one run.
 | Every call: `401 signature_invalid` | Key ID and secret don't belong together (one updated, the other not), a stale copy of the secret in another file, a retired key, or an API URL for a different Jellycube environment | `jellycube.ping({ tenantRef })` after each change. Keep **one** source for the four values. If the secret is lost, create a new key on the Developers page |
 | `401 timestamp_out_of_range` | Server clock more than 5 minutes off (VMs, containers and WSL after sleep) | Sync the clock with NTP |
 | `401 replayed_request` on calls to Jellycube | A retry wrapper (axios-retry, a fetch wrapper, a queue) re-sends the **same signed request** | Retry through the package method, which signs each attempt, or sign again for each attempt |
-| `503 sdk_not_configured` | That Jellycube environment has the integration off, or the API URL points at the wrong environment | Use the API URL from the Developers page of the environment you registered on |
+| `503 sdk_not_configured` | That Jellycube environment has the integration off, or the API URL points at the wrong environment | Use the API URL from the credentials of the environment you registered on |
 | `403 host_suspended` | Jellycube suspended the host app | Contact Jellycube. Live sites keep serving |
 | The host's API process crashes when Jellycube is unreachable | `JellycubeError.status` is `0` for network errors, and the code passed it to the HTTP response (`new Response(…, { status: 0 })` throws) | Map `status 0` to `502`/`503` (`server.md`, "Errors") |
 | Users get signed out of the host app when a Jellycube call fails | A Jellycube `401` (keys or signing) was passed straight through to the browser | Answer `502`/`500` for Jellycube `401`s; show `403` messages as they are |
-| Can't register `http://localhost` on the Developers page | Production Jellycube requires public `https:` URLs | Use a tunnel or a staging deploy (`setup.md`, "Local development") |
+| Can't register `http://localhost` in the Integration settings | Production Jellycube requires public `https:` URLs | Use a tunnel or a staging deploy (`setup.md`, "Local development") |
 
 ## Mounting the handler
 
@@ -25,7 +25,7 @@ in one run.
 | `/jellycube/token` answers `400`/`415` "body could not be read", or webhooks fail signature checks while signed calls work | A body parser (`express.json()`, `bodyParser`, a framework's request parsing) consumed the body before the handler | Mount `/jellycube` **before** any parser (`server.md`, "Mounting") |
 | Laravel: `419` on `/jellycube/token` or `/jellycube/webhooks` | The CSRF middleware | Register the route in `routes/api.php` or exclude `jellycube/*` from CSRF |
 | `/jellycube/...` answers the admin's HTML, or `404` from the web server | An SPA fallback or static host catches the path before the API | Route `/jellycube/*` to the server first (reverse proxy rule, rewrite, framework route order) |
-| The editor fails with `token_invalid`, but `/token` answers `200` | The discovery `issuer` doesn't equal the issuer Jellycube has: `JELLYCUBE_PUBLIC_URL` differs from the Developers page (`http`/`https`, `www`, port, trailing slash), or a proxy changes the path prefix | `check-host.mjs` prints the issuer. Make the env value and the registered public URL identical, and keep the handler at `<public URL>/jellycube` |
+| The editor fails with `token_invalid`, but `/token` answers `200` | The discovery `issuer` doesn't equal the issuer Jellycube has: `JELLYCUBE_PUBLIC_URL` differs from the Integration settings (`http`/`https`, `www`, port, trailing slash), or a proxy changes the path prefix | `check-host.mjs` prints the issuer. Make the env value and the registered public URL identical, and keep the handler at `<public URL>/jellycube` |
 | `/token` preflight fails or sends odd CORS headers | A global CORS middleware answers `/jellycube/*` first | Exclude `/jellycube/*` from it. The package answers its own preflight for `browserOrigins` |
 | `500 host_error` from a route | A callback threw, or returned data that breaks the contract | Read `onError`: it names the collection, field or island. Fix the data, not the check |
 | Random `replayed_request` or duplicate webhook handling with several instances | In-memory nonce and event stores aren't shared | Pass shared `nonceStore` and `eventStore` (`server.md`) |
@@ -35,7 +35,7 @@ in one run.
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| Blank frame, "refused to connect", console error mentioning `frame-ancestors` | The page's origin isn't an admin origin on the Developers page (scheme, host and port must match exactly), or the admin page is itself inside another frame whose origin isn't registered | Add every origin in the frame chain. Changes take up to 60 seconds |
+| Blank frame, "refused to connect", console error mentioning `frame-ancestors` | The page's origin isn't an admin origin in the Integration settings (scheme, host and port must match exactly), or the admin page is itself inside another frame whose origin isn't registered | Add every origin in the frame chain. Changes take up to 60 seconds |
 | `onError({ code: 'not_signed_in' })` | `getUser` returned `null`: the session cookie wasn't sent (cross-origin `tokenUrl`), the site lookup by `siteId` found nothing, or the user has no role there | Same origin: default `tokenUrl`. Cross-origin: `getHeaders` with a bearer token, or `browserOrigins` plus `SameSite=None; Secure` cookies. Log inside `getUser` while developing |
 | Token request blocked by CORS | `tokenUrl` is on another origin, and that origin isn't in `browserOrigins` | Add the admin origin to `browserOrigins` |
 | `403 role_not_allowed` | The `role` from `getUser` isn't in the role table exactly (case, spelling, organisation-level roles missing) | Add every role that may open the editor, with its tier |
@@ -61,7 +61,8 @@ in one run.
 | `409` on `templates.upload` | Another upload is still `checking` | Wait for `ready` or `failed`, then upload |
 | `templates.get` answers `404` for a stored ID | The template belongs to a different host app (keys or host ID changed) | Upload again under the current host app, and skip unknown IDs when listing |
 | New sites still use the old template | Templates are snapshots | Upload again (new `templateId`) or send the new zip. Existing sites never change |
-| Sites stay on `jellycube.cc` after claiming a domain | They were created before the domain was `active` | Claim and activate the domain first. Moving existing sites isn't supported |
+| Sites stay on `jellycube.cc` after adding a domain | They were created before the domain was `active` | Add the domain in Jellycube and wait for `active` first. Moving existing sites isn't supported |
+| `405` from `PUT` or `DELETE /domain` (or `domain.claim` is missing) | The domain is now set in Jellycube, not by the host | Add it in Workspace Settings > Integration > Domain; keep only `domain.get` |
 | The domain stays `pending` | `problem` says which record is missing. Often the CNAME is proxied (Cloudflare orange cloud), it isn't a **wildcard**, or the DNS panel appended the zone name twice (`_jellycube-challenge.sites.example.org.example.org`) | Fix the record exactly as given. Check with `dig TXT _jellycube-challenge.<domain>` and `dig CNAME anything.<domain>` |
 | Webhooks never arrive | `onEvent` isn't passed (the route answers 404), the public URL isn't reachable from the internet, a WAF or bot protection blocks server-to-server POSTs, or a body parser runs first | Check with `check-host.mjs`. Allow-list `POST /jellycube/webhooks` in the WAF |
 

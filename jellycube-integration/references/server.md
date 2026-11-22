@@ -82,8 +82,8 @@ getUser: async (request, { siteId }) => {
   doesn't belong to: that's the line between communities.
 - `id` is a stable, opaque user ID. Never send an email or name. Jellycube stores none and
   shows the current user as "You".
-- `role` is the host's own role name, exactly as written in the role table on the
-  Developers page. Organisation-level roles (an owner of many communities) must be in the
+- `role` is the host's own role name, exactly as written in the role table in the
+  Integration settings. Organisation-level roles (an owner of many communities) must be in the
   table too, or those users get `403 role_not_allowed`.
 - `siteRef` must be the same value used in `sites.create`.
 - The package turns this into a 5-minute ES256 ID token
@@ -132,10 +132,10 @@ of the host's tenants.
 | --- | --- |
 | `ping({ tenantRef })` | Connection check: keys, URL, clock |
 | `sessions.revoke({ tenantRef, sub })` / `({ tenantRef })` | End one user's editor sessions, or a whole community's, within 30 seconds. Call it when a member is removed or loses access |
-| `templates.list / upload / get` | `sites.md` |
+| `templates.list / upload / get / rename / delete` | `sites.md` |
 | `sites.create / get / progress / checkAddress / suspend / resume / changeAddress / delete` | `sites.md` |
 | `sites.setPreviewPassword / previewLink / createPreviewLink / stopPreviewLink` | `sites.md` |
-| `domain.get / claim / remove` | `sites.md` |
+| `domain.get` (read only; the domain is set in Jellycube) | `sites.md` |
 | `notifySourceChanged({ tenantRef, source, ids, contentVersion })` | `host-data.md` |
 
 Python: `jellycube.sites.create(tenant_ref=..., site_ref=..., ...)`. PHP:
@@ -178,7 +178,7 @@ jellycube.handler({
 - The token must be ES256 or RS256, and carry `iss`, `aud`, `sub`, `tenant_ref`, `site_ref`,
   `role`, `iat` and `exp`. Most providers need a custom claim or token template for `tenant_ref`,
   `site_ref` and `role`.
-- On the Developers page, open "I use my own sign-in provider" and set the provider's issuer,
+- In **Workspace Settings > Integration**, open "I use my own sign-in provider" and set the provider's issuer,
   JWKS URL and audience.
 - The discovery and JWKS routes answer `404` in this mode.
 
@@ -209,11 +209,15 @@ servers (Swoole, RoadRunner) can use memory or a shared store instead of files.
 
 ## Key rotation
 
-1. On the Developers page, create a second key and copy its secret.
+1. In **Workspace Settings > Integration** > **Keys**, choose **Rotate** to create a second key, and copy
+   its secret.
 2. Deploy it as `JELLYCUBE_KEY_ID` / `JELLYCUBE_KEY_SECRET`, with the old key in
    `extraKeys: [{ keyId, keySecret }]`.
-3. Retire the old key on the Developers page. Retiring takes effect at once and can't be
+3. Retire the old key in the same Keys section. Retiring takes effect at once and can't be
    undone. Then remove it from `extraKeys`.
+
+**Regenerate now** instead makes a new key and retires every other key in one step. The host
+stops working until it has the new secret, so use it only when a secret has leaked.
 
 ## Security checklist
 

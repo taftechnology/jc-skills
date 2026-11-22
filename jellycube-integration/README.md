@@ -55,6 +55,6 @@ against Jellycube. Exit code 1 means there are errors.
 
 ## Keeping it current
 
-The rules describe Jellycube's Host SDK contract v1 and the packages at `1.0.0-alpha.5`
+The rules describe Jellycube's Host SDK contract v1 and the packages at `1.0.0-alpha.6`
 (November 2026). When the packages or the contract change, update the matching reference and
 the checker.

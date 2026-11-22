@@ -81,7 +81,7 @@ render. StrictMode's double mount is fine because `destroy()` cleans up. Vue: `o
 ## Where it may be framed
 
 - Jellycube serves the embed with `frame-ancestors` set to the host's **admin origins**
-  (Developers page). A page on any other origin gets a blank or refused frame.
+  (Integration settings), plus Jellycube's own dashboard, which opens host sites too. A page on any other origin gets a blank or refused frame.
 - `frame-ancestors` applies to **every ancestor**. If the admin page is itself inside another
   iframe (a portal, a dashboard shell, a preview tool), that outer origin must be registered
   too.

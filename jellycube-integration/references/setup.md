@@ -15,13 +15,13 @@ direction, is signed with **JC-SIG-v1** (HMAC-SHA256 with the host's key secret)
 
 | Language | Install | Import | Status (Nov 2026) |
 | --- | --- | --- | --- |
-| JavaScript / TypeScript server: Node 20+, Bun, Deno, Cloudflare Workers | `npm install @jellycube/server@next` | `import { createJellycube } from '@jellycube/server'` | On npm, `1.0.0-alpha.5`. No dependencies |
-| Browser | `npm install @jellycube/client@next`, or a `<script>` from jsDelivr that sets `window.JellycubeClient` | `import { mountJellycubeEditor } from '@jellycube/client'` | On npm, `1.0.0-alpha.5`. No dependencies. Works with any server language |
+| JavaScript / TypeScript server: Node 20+, Bun, Deno, Cloudflare Workers | `npm install @jellycube/server@next` | `import { createJellycube } from '@jellycube/server'` | On npm, `1.0.0-alpha.6`. No dependencies |
+| Browser | `npm install @jellycube/client@next`, or a `<script>` from jsDelivr that sets `window.JellycubeClient` | `import { mountJellycubeEditor } from '@jellycube/client'` | On npm, `1.0.0-alpha.6`. No dependencies. Works with any server language |
 | Python 3.10+ (WSGI, ASGI, Django) | `pip install jellycube-host` | `from jellycube_host import create_jellycube` | Built and tested, **not on PyPI yet** |
 | PHP 8.1+ (plain PHP, WordPress, Laravel) | `composer require jellycube/host`, or the bundled `autoload.php` | `use Jellycube\Host\Jellycube;` | Built and tested, **not on Packagist yet** |
 | Anything else | — | — | Implement `protocol.md` by hand |
 
-- **Pin an exact version** while the packages are alpha (for example `1.0.0-alpha.5`), and
+- **Pin an exact version** while the packages are alpha (for example `1.0.0-alpha.6`), and
   read the package README on npm for the version you install. Server and client share one
   version number, so keep them in step.
 - **Check availability first:** `npm view @jellycube/server dist-tags`, `pip index versions
@@ -35,10 +35,13 @@ direction, is signed with **JC-SIG-v1** (HMAC-SHA256 with the host's key secret)
   follow each language: `tenantRef` is `tenant_ref` in Python, `getUser` is `get_user`, and
   so on. PHP uses named arguments with camelCase names.
 
-## Register the host app
+## Register the integration
 
-A developer signs in to the Jellycube dashboard, opens **Developers** and creates a
-**host app**. Only the developer needs a Jellycube account; the host's users never get one.
+A developer signs in to the Jellycube dashboard, opens the workspace for the app, then
+**Workspace Settings > Integration**, and fills in the setup form. That creates the workspace's
+**host app** (the integration). Each workspace has at most one; its owner and members with
+**Full access** manage it. Only the developer needs a Jellycube account; the host's users never
+get one.
 
 | Field | What to enter |
 | --- | --- |
@@ -46,6 +49,7 @@ A developer signs in to the Jellycube dashboard, opens **Developers** and create
 | Public URL | The origin where the server package's handler is reachable, for example `https://admin.example.com`. Jellycube derives: issuer `<public URL>/jellycube`, JWKS `<issuer>/.well-known/jwks.json`, Host API `<issuer>`, webhooks `<issuer>/webhooks` |
 | Admin origins (1 to 10) | Every origin whose pages show the embedded editor. Filled in from the public URL; change it if the admin lives elsewhere |
 | Role table | The host's own role names, spelled exactly as `getUser` returns them, each mapped to a tier: **full** (edit, publish, site settings, preview sharing and password), **editor** (edit pages and content, share previews), **viewer** (look only). A role that isn't listed can't open the editor (`403 role_not_allowed`) |
+| Custom domain (optional) | The domain the sites go live on. It can also be added later in the integration's **Domain** tab (`sites.md`, "Own domain") |
 | "I use my own sign-in provider" (optional) | Issuer, JWKS URL and audience of the host's own OIDC provider (`server.md`, "Own sign-in provider") |
 
 What the developer gets, **shown once**, with copy buttons and an env file to download:
@@ -64,25 +68,28 @@ Rules and limits:
   `127.0.0.1` and `.test` are refused on Jellycube's production service (see "Local
   development").
 - A host app works as soon as it's created. There's no approval step.
-- At most 3 host apps per Jellycube account, and 2 active keys per host app (rotation:
-  `server.md`).
+- One integration per workspace (a second answers `409`), at most 3 per Jellycube account, and
+  2 active keys per host app (rotation: `server.md`).
 - Each host app starts with a limit of **25 sites** (`403 site_limit_reached` past it; deleted
   sites don't count). Ask Jellycube to raise it.
 - Jellycube controls the shared content domain, reserved labels, the site limit, the host's
-  status, and the features `nativeCms`, `customCode` and `cookieNotice`. A host can claim
-  **its own** content domain itself (`sites.md`, "Own domain").
+  status, and the features `nativeCms`, `customCode` and `cookieNotice`. The host's **own**
+  content domain is added in Jellycube, not by the host (`sites.md`, "Own domain").
 - A host app can be deleted only when it has no sites.
-- Changes on the Developers page reach every Jellycube server within 60 seconds.
+- Changes in the Integration settings reach every Jellycube server within 60 seconds.
+- The workspace's Full-access members also see the integration's templates on Jellycube's
+  **Templates** page and its sites on the **Sites** page (badged **Host app**), and can edit
+  those sites there with the same embedded editor.
 
 ## Environment
 
 | Variable | Required | Meaning |
 | --- | --- | --- |
-| `JELLYCUBE_API_URL` | yes | From the Developers page. There's no default, so a host never calls production by accident |
+| `JELLYCUBE_API_URL` | yes | From the credentials shown after setup. There's no default, so a host never calls production by accident |
 | `JELLYCUBE_HOST_ID` | yes | `hst_…` |
 | `JELLYCUBE_KEY_ID` | yes | `hk_…` |
 | `JELLYCUBE_KEY_SECRET` | yes | `hks_…`. Never logged, never in an error |
-| `JELLYCUBE_PUBLIC_URL` | for `handler()` | The same public URL as on the Developers page, with no path and no trailing slash |
+| `JELLYCUBE_PUBLIC_URL` | for `handler()` | The same public URL as in the Integration settings, with no path and no trailing slash |
 | `JELLYCUBE_SIGNIN_KEY` | with built-in sign-in | ES256 private key from `npx jellycube-server keygen --out .env.jellycube` (Python `python -m jellycube_host keygen`, PHP `vendor/bin/jellycube-host keygen`). It writes the file and prints only the path |
 
 Each can be passed as an option to `createJellycube({ apiUrl, hostId, keyId, keySecret,
@@ -93,7 +100,7 @@ Use that to show "Website builder isn't set up" instead of crashing.
 
 The browser needs two non-secret values: `hostId` and the **editor origin**. On Jellycube's
 production service the editor origin is `https://api.jellycube.cc`, the same origin as the
-API URL the Developers page shows. Expose them through the admin's normal public config,
+API URL in the credentials. Expose them through the admin's normal public config,
 for example `VITE_…` or `NEXT_PUBLIC_…`.
 
 ## Where sites go live
@@ -101,11 +108,11 @@ for example `VITE_…` or `NEXT_PUBLIC_…`.
 - **Default:** `https://<label>.jellycube.cc`, with images on `assets.jellycube.cc`. This works
   with no setup.
 - **The host's own domain:** for example `https://<label>.sites.example.org`, with images on
-  `assets.sites.example.org`. The host claims it once and proves it in DNS (`sites.md`, "Own
+  `assets.sites.example.org`. It is added once in Jellycube and proved in DNS (`sites.md`, "Own
   domain").
 - **Sites keep the domain they were created on.** A site made before the host's own domain is
   active stays on `jellycube.cc`, and moving it isn't supported. If the host wants its own
-  domain, claim it **before** creating real sites.
+  domain, add it **before** creating real sites.
 
 ## Local development
 

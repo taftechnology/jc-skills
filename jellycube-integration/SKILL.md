@@ -44,15 +44,15 @@ Do the steps in this order. Each one is testable on its own. Skip any the user d
 | # | Step | Reference |
 | --- | --- | --- |
 | 1 | Find out the stack (server language and framework, admin framework, auth, where it's deployed) and pick the package | `setup.md` |
-| 2 | Register the host app on Jellycube's **Developers** page; put the 4 values plus `JELLYCUBE_PUBLIC_URL` and `JELLYCUBE_SIGNIN_KEY` in env | `setup.md` |
+| 2 | Register the integration in Jellycube under **Workspace Settings > Integration** (one per workspace); put the 4 values plus `JELLYCUBE_PUBLIC_URL` and `JELLYCUBE_SIGNIN_KEY` in env | `setup.md` |
 | 3 | Create `jellycube` once, mount `handler()` at `/jellycube` **before any body parser**, write `getUser` | `server.md` |
 | 4 | Check the handler: `node <skill>/scripts/check-host.mjs --base <publicUrl>/jellycube` | `verify.md` |
-| 5 | Templates: build a Jellycube-compatible Astro template (the `jellycube-template` skill), then upload it or keep the zip | `sites.md` |
+| 5 | Templates: build a Jellycube-compatible Astro template (the `jellycube-template` skill), then upload it (from the host, or on Jellycube's Templates page) or keep the zip | `sites.md` |
 | 6 | "Create website": `sites.create` → poll `sites.progress` → store `siteId` | `sites.md` |
 | 7 | Show the editor with `mountJellycubeEditor` on an admin page | `editor.md` |
 | 8 | Lifecycle buttons and webhooks: suspend, resume, rename, delete, `onEvent` | `sites.md` |
 | 9 | Host data: `collections`, then `notifySourceChanged` after each save, plus edit links | `host-data.md` |
-| 10 | Optional: `islands`, `theme`, preview links and password, own domain | `host-data.md`, `sites.md` |
+| 10 | Optional: `islands`, `theme`, preview links and password, own domain (added in Jellycube; the host reads it with `domain.get`) | `host-data.md`, `sites.md` |
 | 11 | Run the checker with every option, then the manual test plan | `verify.md` |
 
 **When something fails, read `references/troubleshooting.md` first.** It lists the real

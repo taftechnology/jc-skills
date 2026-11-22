@@ -78,9 +78,11 @@ with `Jellycube-Tenant` set and `Jellycube-Site` empty. JSON bodies use
 | --- | --- | --- |
 | `GET /ping` | — | `{ ok, hostId, tenantRef }` |
 | `POST /sessions/revoke` | `{ sub }` or `{ tenantRef }` | `204` |
-| `GET /templates` | — | `{ items: [{ templateId, name, description }] }` (ready only) |
+| `GET /templates` | — | `{ items: [{ templateId, name, description }] }` (ready only). With `?include=all`, every template with `status`, `failedRoutes`, `error` and `createdAt` |
 | `POST /templates?name=…&description=…` | zip bytes, `content-type: application/zip` | `{ templateId, status: 'checking', warnings? }` |
 | `GET /templates/{templateId}` | — | `{ templateId, name, description, status, failedRoutes, error, createdAt }` |
+| `PATCH /templates/{templateId}` | `{ name?, description? }` | The template, renamed |
+| `DELETE /templates/{templateId}` | — | `204`; `409` while it is `checking`. Sites made from it keep their copy |
 | `POST /sites` + `Idempotency-Key` header | `{ siteRef, label, templateId }` | `202 { siteId, status: 'creating', address }` |
 | `POST /sites?siteRef=…&label=…&templateName=…` + `Idempotency-Key` | zip bytes, `application/zip` | as above |
 | `GET /sites/check-address?label=…` | — | `{ available, code?, suggestions? }` |
@@ -91,7 +93,7 @@ with `Jellycube-Tenant` set and `Jellycube-Site` empty. JSON bodies use
 | `DELETE /sites/{siteId}` | — | `202 { status: 'deleted' }` |
 | `PUT /sites/{siteId}/preview-password` | `{ password }` (string ≥8, or `null`) | `204` |
 | `GET`, `POST`, `DELETE /sites/{siteId}/preview-link` | — | `{ url, createdAt, passwordProtected }`, or `204` for `DELETE` |
-| `GET /domain`, `PUT /domain` `{ domain }`, `DELETE /domain` | — | `{ domain, status, setBy, records, problem, checkedAt, verifiedAt }` |
+| `GET /domain` (`PUT` and `DELETE` answer `405`: the domain is set in Jellycube) | — | `{ domain, status, setBy, records, problem, checkedAt, verifiedAt }` |
 | `POST /notifications` | `{ type: 'website.source.changed.v1', source, ids, contentVersion }` | `202 { accepted: true, duplicate }` |
 
 - `siteRef`: 1 to 128 characters of `[A-Za-z0-9._:-]`, and `tenantRef` the same. `siteId`:
@@ -183,7 +185,7 @@ Errors are RFC 9457 problem details (`application/problem+json`):
 | `site_not_found` | 404 | No such site for this host and tenant |
 | `address_taken` | 409 | The label (or domain) is used or held |
 | `idempotency_conflict` | 409 | Same `Idempotency-Key`, different input |
-| `domain_limit_reached` | 409 | The host already has a domain |
+| `domain_limit_reached` | 409 | The integration already has a domain (set in Jellycube) |
 | `address_invalid`, `address_reserved` | 422 | Label shape, or a reserved name |
 | `site_unavailable` | 423 | The site is suspended or busy for that action |
 | `rate_limited` | 429 | Wait for `Retry-After` |

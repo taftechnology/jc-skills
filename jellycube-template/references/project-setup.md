@@ -78,7 +78,9 @@ The import writes its own files into the project. Keep these names free:
 
 ## Template-only checks (host template uploads)
 
-When a host uploads a template zip (`POST /api/sdk/v1/templates`), Jellycube also:
+When a template zip is uploaded for a host app, either by the host (`POST /api/sdk/v1/templates`) or
+from Jellycube's **Templates** page by the workspace's Full-access members (the same library, the
+same checks), Jellycube also:
 
 - refuses a zip with no `package.json` or `astro.config.*` at its root or under one top folder;
 - refuses over-limit zips (P6) from the zip headers, before inflating;

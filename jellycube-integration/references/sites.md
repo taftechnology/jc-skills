@@ -13,7 +13,7 @@ There are two ways to use a template. Let the user choose:
 | --- | --- | --- |
 | Call | `templates.upload({ tenantRef, name, description, archive })` → `{ templateId, status: 'checking', warnings? }`; then `sites.create({ …, templateId })` | `sites.create({ …, archive, templateName })` |
 | Checked | Yes: Jellycube test-imports it. Poll `templates.get({ tenantRef, templateId })` until `ready` or `failed` (`failedRoutes`, `error`) | No trial run: a bad template shows up as a failed site |
-| Kept by | Jellycube, as a template of the host (`templates.list` lists the **ready** ones) | The host. Jellycube keeps only each site's own copy |
+| Kept by | Jellycube, in one library shared with Jellycube's **Templates** page (`templates.list` lists the **ready** ones; `include: 'all'` every one with its status; `templates.rename` and `templates.delete` change it) | The host. Jellycube keeps only each site's own copy |
 | Limits | 64 MB, 20,000 files, 20 templates per host, one upload `checking` at a time (`409`) | 64 MB per zip |
 
 - `archive` is the zip's **bytes**: `Uint8Array` in JavaScript, `bytes` in Python, a binary
@@ -25,7 +25,10 @@ There are two ways to use a template. Let the user choose:
   files, detail }]`. The site works, but visitors load those files from Jellycube. Point them
   at the template's own `public/` files if the site should be fully under the host's name.
 - Templates belong to the host, not to one community. Any of the host's `tenantRef`s can upload,
-  list or get them.
+  list, get, rename or delete them. The workspace's Full-access members see and change the same
+  library on Jellycube's Templates page (upload, rename, delete), so read the list from Jellycube
+  rather than keeping a copy. A delete from either side is final; deleting answers `409` while a
+  template is `checking`.
 - **A template is a snapshot.** Changing the template's files changes nothing on Jellycube until
   the host uploads again (new `templateId`) or sends the new zip. **Existing sites never change**:
   each site keeps its own copy from the moment it was created. Hosts that ship a template with
@@ -48,6 +51,9 @@ const { siteId, status, address } = await jellycube.sites.create({
 - The community's Jellycube workspace is created automatically with its first site. Jellycube
   doesn't limit sites per community. "One website per community" is the host's own rule, if it
   wants one.
+- The site also shows on Jellycube's **Sites** page for the workspace's Full-access members,
+  badged **Host app**, and they can edit it there with the same embedded editor (Publish goes
+  to the site's host address). Creating and deleting sites stays with the host.
 - **Idempotency:** pass a key that stays stable across retries and restarts (for example
   community + label). The same key with the same input replays the first answer, so a lost
   answer never creates two sites. The same key with **different** input (another label,
@@ -159,34 +165,33 @@ IDs and calls `onEvent(event)` once per event:
 
 ## Own domain
 
-By default, sites go on `<label>.jellycube.cc`. To use the host's own domain:
+By default, sites go on `<label>.jellycube.cc`. The host's own domain is added **in Jellycube**,
+not from the host's code: in **Workspace Settings > Integration** > **Domain** (or the **Custom domain**
+field when creating the integration). The host can only read it:
 
 ```ts
-const claim = await jellycube.domain.claim({ tenantRef, domain: 'sites.example.org' });
-// claim.records:
-//   CNAME  *.sites.example.org                    → sites.jellycube.cc   (DNS only, not proxied)
-//   TXT    _jellycube-challenge.sites.example.org → jellycube-verify=…
 const now = await jellycube.domain.get({ tenantRef });
 // { domain, status: 'none' | 'pending' | 'active', setBy, records, problem, checkedAt, verifiedAt }
+// records:
+//   CNAME  *.sites.example.org                    → sites.jellycube.cc   (DNS only, not proxied)
+//   TXT    _jellycube-challenge.sites.example.org → jellycube-verify=…
 ```
 
 - Publish **both** records in the host's DNS. The TXT record proves ownership. The **wildcard**
   CNAME sends every `<label>.<domain>` to Jellycube. In Cloudflare DNS, set it to "DNS only"
   (grey cloud). A proxied record doesn't verify.
-- Ask again with `domain.get`. DNS is checked at most every 30 seconds. `problem` says what's
+- The Domain tab checks at most every 30 seconds (or **Check now**). `problem` says what's
   missing: `ownership_record_missing`, `routing_record_missing`, `address_taken` (another host
   has it) or `saas_unavailable` (retry later).
 - Once `active`, **new** sites go on `<label>.<domain>` and images on `assets.<domain>`, with
   certificates handled automatically. Existing sites keep their address, and moving them isn't
-  supported. So **claim the domain before creating real sites.**
-- One domain per host (`409 domain_limit_reached` for a second). It can't be a Jellycube domain,
-  a local name, or one another host holds.
+  supported. So **add the domain before creating real sites.**
+- One domain per integration. It can't be a Jellycube domain, a local name, or one another host
+  holds. It can be removed only when no live site uses it.
 - Use a name dedicated to the websites (for example `sites.example.org`), not the admin's own
   hostname.
-- `domain.remove({ tenantRef })`: a pending claim at any time; an active domain only when no
-  site uses it. A domain Jellycube set up for the host can't be removed by the host.
-- Read the domain from the host's config or an admin setting, and claim it from an admin
-  action. Don't claim it automatically at start-up.
+- `domain.claim` and `domain.remove` no longer exist (the signed `PUT` and `DELETE /domain`
+  answer `405`). Use `domain.get` to show the address and its status in the host's admin.
 
 ## Cookie notice
 

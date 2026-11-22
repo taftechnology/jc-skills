@@ -96,7 +96,7 @@ private window with third-party cookies blocked. Write down the result of each s
 - [ ] The role table covers every role that should open the editor, including organisation-level
       roles.
 - [ ] Shared nonce and event stores if there's more than one server process.
-- [ ] The own content domain is claimed and `active` **before** real sites are created (if wanted).
+- [ ] The own content domain is added in Jellycube and `active` **before** real sites are created (if wanted).
 - [ ] The template is uploaded to the production host app (`ready`), or its zip ships with the
       host.
 - [ ] Every data write path sends `notifySourceChanged` after commit, with a persisted
