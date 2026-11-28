@@ -40,6 +40,16 @@ var PLACEHOLDER = /\{\s*(@?[A-Za-z][A-Za-z0-9_]{0,47})(?:\s*\?\?\s*(@?[A-Za-z][A
 var BLOCKED_ATTRIBUTES = /* @__PURE__ */ new Set(["style", "srcdoc", "srcset", "imagesrcset", "is", "xmlns"]);
 var ISLAND_TAG = /^[a-z][a-z0-9-]{1,40}$/;
 var DATE_PRESETS = /* @__PURE__ */ new Set(["full", "long", "medium", "short", "iso"]);
+var CONFIG_NAMES = ["astro.config.mjs", "astro.config.js", "astro.config.ts", "astro.config.mts", "astro.config.cjs"];
+var CMS_MANIFEST_PATH = "public/_jellycube/cms.json";
+function isMarkupPath(path) {
+  return /\.(astro|html)$/.test(path) && (path.startsWith("src/") || path.startsWith("public/"));
+}
+var HOST_SCAN_EXTENSIONS = /\.(astro|html|css|ts|js|json|md)$/i;
+var HOST_SCAN_SKIP = /* @__PURE__ */ new Set(["package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb"]);
+function isHostScanPath(path) {
+  return HOST_SCAN_EXTENSIONS.test(path) && !HOST_SCAN_SKIP.has(path.split("/").pop() ?? "");
+}
 function textOf(context, path) {
   return context.byPath.get(path)?.text ?? "";
 }
@@ -86,7 +96,7 @@ function validPlaceholders(template) {
   return new Set(template.match(PLACEHOLDER) ?? []);
 }
 function parseMarkup(files2) {
-  return files2.filter((file) => /\.(astro|html)$/.test(file.path) && (file.path.startsWith("src/") || file.path.startsWith("public/"))).map((file) => {
+  return files2.filter((file) => isMarkupPath(file.path)).map((file) => {
     const source = file.text ?? "";
     const parsed = tagsOf(source);
     return {
@@ -115,6 +125,9 @@ function collectFacts(markup) {
   }
   return { listNames, usesBindings };
 }
+function entriesOf(value) {
+  return value === null || value === void 0 ? [] : Object.entries(value);
+}
 function manifestShellPaths(context) {
   const manifest = record(context.cmsManifest);
   const fallback = record(field(manifest, "fallback"));
@@ -122,7 +135,7 @@ function manifestShellPaths(context) {
     { label: "fallback.list", value: field(fallback, "list") },
     { label: "fallback.item", value: field(fallback, "item") }
   ];
-  for (const [name, entry] of Object.entries(record(field(manifest, "collections")))) {
+  for (const [name, entry] of entriesOf(field(manifest, "collections"))) {
     if (!COLLECTION_NAME.test(name)) continue;
     paths.push({ label: `collections.${name}.list`, value: field(entry, "list") });
     paths.push({ label: `collections.${name}.item`, value: field(entry, "item") });
@@ -376,7 +389,7 @@ var cmsManifestRule = {
     if ((context.byPath.get(MANIFEST3)?.size ?? 0) > 64 * 1024) {
       context.add("warning", "cms-manifest", "cms.json is over 64 KB; the import does not read it.", MANIFEST3);
     }
-    for (const [name, entry] of Object.entries(record(field(manifest, "collections")))) {
+    for (const [name, entry] of entriesOf(field(manifest, "collections"))) {
       if (!COLLECTION_NAME.test(name)) {
         context.add("warning", "cms-manifest", `Collection "${name}" is not a valid name and is dropped.`, MANIFEST3);
         continue;
@@ -646,13 +659,11 @@ var islandTagRule = {
 };
 
 // engines/mcp/templateRules/rules/jellycubeDomain.ts
-var CHECK_EXTENSIONS = /\.(astro|html|css|ts|js|json|md)$/i;
-var SKIP = /* @__PURE__ */ new Set(["package.json", "package-lock.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb"]);
 var jellycubeDomainRule = {
   id: "jellycube-domain",
   run(context) {
     if (!context.host) return;
-    const named = context.paths.filter((path) => CHECK_EXTENSIONS.test(path) && !SKIP.has(path.split("/").pop() ?? "") && /jellycube\.(cc|dev|com)/i.test(textOf(context, path)));
+    const named = context.paths.filter((path) => isHostScanPath(path) && /jellycube\.(cc|dev|com)/i.test(textOf(context, path)));
     if (named.length > 0) {
       context.add(
         "warning",
@@ -854,7 +865,6 @@ var unsupportedAstroVersionRule = {
 };
 
 // engines/mcp/templateRules/rules/unsupportedFeature.ts
-var CONFIG_NAMES = ["astro.config.mjs", "astro.config.js", "astro.config.ts", "astro.config.mts", "astro.config.cjs"];
 var unsupportedFeatureRule = {
   id: "unsupported-feature",
   run(context) {
@@ -875,11 +885,10 @@ var unsupportedFeatureRule = {
 };
 
 // engines/mcp/templateRules/rules/unsupportedOutputMode.ts
-var CONFIG_NAMES2 = ["astro.config.mjs", "astro.config.js", "astro.config.ts", "astro.config.mts", "astro.config.cjs"];
 var unsupportedOutputModeRule = {
   id: "unsupported-output-mode",
   run(context) {
-    const configPath = CONFIG_NAMES2.find((name) => context.byPath.has(name));
+    const configPath = CONFIG_NAMES.find((name) => context.byPath.has(name));
     if (configPath !== void 0) {
       const source = textOf(context, configPath);
       const declared = /(?:^|[\s,{])output\s*:\s*['"`]([^'"`]+)['"`]/.exec(source)?.[1] ?? null;
@@ -946,6 +955,9 @@ var RULES = [
   cmsManifestPageRule,
   jellycubeDomainRule
 ];
+function needsText(path, options) {
+  return path === "package.json" || path === CMS_MANIFEST_PATH || CONFIG_NAMES.includes(path) || isMarkupPath(path) || options.host && isHostScanPath(path);
+}
 function checkTemplate(files2, options) {
   const ordered = [...files2].sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0);
   const byPath = new Map(ordered.map((file) => [file.path, file]));
@@ -1035,7 +1047,7 @@ projects.sort((left, right) => left.path < right.path ? -1 : left.path > right.p
 var files = projects.map((file) => ({
   path: file.path,
   size: file.size,
-  text: readFileSync(join(root, file.path), "utf8")
+  text: needsText(file.path, { host: hostMode }) ? readFileSync(join(root, file.path), "utf8") : null
 }));
 var pages = projects.filter((file) => file.path.startsWith("src/pages/") && file.path.endsWith(".astro")).length;
 var result = checkTemplate(files, { host: hostMode });
