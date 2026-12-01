@@ -7,7 +7,7 @@ import { mountJellycubeEditor } from '@jellycube/client';
 
 const editor = mountJellycubeEditor({
   element: document.getElementById('editor')!, // give it a real height; the iframe fills it 100% × 100%
-  editorOrigin: 'https://api.jellycube.cc',    // Jellycube's editor origin (setup.md)
+  editorOrigin: 'https://api.jellycube.app',    // Jellycube's editor origin (setup.md)
   hostId: 'hst_…',                             // public, not a secret
   siteId: community.website.siteId,            // run_…, from sites.create
 });

@@ -70,7 +70,7 @@ Constant-time comparison: `crypto.timingSafeEqual` (Node), `hmac.compare_digest`
 
 ## Calls the host makes (Jellycube API)
 
-Base: `JELLYCUBE_API_URL`, for example `https://api.jellycube.cc/api/sdk/v1`. Each call is signed,
+Base: `JELLYCUBE_API_URL`, for example `https://api.jellycube.app/api/sdk/v1`. Each call is signed,
 with `Jellycube-Tenant` set and `Jellycube-Site` empty. JSON bodies use
 `content-type: application/json`. Answers are JSON, or `204` with no body.
 
