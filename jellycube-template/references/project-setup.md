@@ -24,6 +24,12 @@ project root.
 Notes only (never refused): no `packageManager` field (the lockfile decides the package
 manager); no Tailwind (styling runs built-only).
 
+Warning (never refused): an npm lockfile that installs rollup, @tailwindcss/oxide or lightningcss
+without their Alpine Linux (musl) builds, for example `@rollup/rollup-linux-x64-musl`. The build runs on
+Alpine Linux, so such a lockfile installs but `astro build` fails. Fix it with
+`npm install --package-lock-only --os=linux --cpu=x64 --libc=musl` (npm 10+), or delete
+`package-lock.json` and `node_modules` and run `npm install` again.
+
 The config file names read are `astro.config.mjs`, `.js`, `.ts`, `.mts`, `.cjs`
 (first found wins).
 
@@ -38,6 +44,8 @@ Your `package.json` scripts are **not** used.
   (`SCRIPT_ALLOWLIST`). Any other dependency that needs a `postinstall` script to work will be
   broken in the build.
 - The build is the project's own Astro binary: `./node_modules/.bin/astro build --outDir <dir>`.
+- The build runs on Alpine Linux (Node 22, musl). If it fails for a missing Linux native package,
+  the install is retried once with optional dependencies (`npm install --ignore-scripts --include=optional`).
   `prebuild`/`postbuild` scripts and a custom `build` script never run. Astro integrations in
   the config do run (they are part of `astro build`).
 - The container runs Node 22.
