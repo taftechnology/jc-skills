@@ -99,7 +99,7 @@ value, **at first use**, so the app still starts when the integration isn't conf
 Use that to show "Website builder isn't set up" instead of crashing.
 
 The browser needs two non-secret values: `hostId` and the **editor origin**. On Jellycube's
-production service the editor origin is `https://api.jellycube.cc`, the same origin as the
+production service the editor origin is `https://api.jellycube.app`, the same origin as the
 API URL in the credentials. Expose them through the admin's normal public config,
 for example `VITE_…` or `NEXT_PUBLIC_…`.
 
