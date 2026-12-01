@@ -688,6 +688,38 @@ var lockedLoopRule = {
   }
 };
 
+// engines/mcp/templateRules/rules/linuxNativeLockfile.ts
+var NATIVE_NEEDS = [
+  // Review fix: the build container is Alpine (musl), so the musl builds are
+  // the ones that matter; esbuild's Linux package serves both libcs.
+  { entry: "node_modules/rollup", linux: ["rollup-linux-x64-musl", "rollup-linux-arm64-musl"] },
+  { entry: "node_modules/@tailwindcss/oxide", linux: ["oxide-linux-x64-musl", "oxide-linux-arm64-musl"] },
+  { entry: "node_modules/lightningcss", linux: ["lightningcss-linux-x64-musl", "lightningcss-linux-arm64-musl"] },
+  { entry: "node_modules/esbuild", linux: ["@esbuild/linux-x64", "@esbuild/linux-arm64"] }
+];
+function hasEntry(text, entry) {
+  const last = entry.split("/").pop() ?? entry;
+  return text.includes(`"${entry}":`) || text.includes(`node_modules/${last}":`);
+}
+var linuxNativeLockfileRule = {
+  id: "linux-native-lockfile",
+  run(context) {
+    if (context.lockfile !== "package-lock.json") return;
+    const text = context.byPath.get("package-lock.json")?.text;
+    if (text === null || text === void 0 || text === "") return;
+    const missing = NATIVE_NEEDS.filter(
+      ({ entry, linux }) => hasEntry(text, entry) && !linux.some((name) => text.includes(name))
+    ).map(({ entry }) => entry.replace("node_modules/", ""));
+    if (missing.length === 0) return;
+    context.add(
+      "warning",
+      "linux-native-lockfile",
+      `The lockfile lists ${missing.join(", ")} but no Alpine Linux build (${missing.map(() => "*-linux-x64-musl").join(", ")}). It was probably made on Windows or macOS. Jellycube builds on Alpine Linux (musl): run \`npm install --package-lock-only --os=linux --cpu=x64 --libc=musl\` (npm 10+) or delete package-lock.json and node_modules and run npm install again, then upload again.`,
+      "package-lock.json"
+    );
+  }
+};
+
 // engines/mcp/templateRules/rules/missingLockfile.ts
 var missingLockfileRule = {
   id: "missing-lockfile",
@@ -932,6 +964,7 @@ var RULES = [
   tailwindBuiltOnlyRule,
   generatedImageSrcRule,
   lockedLoopRule,
+  linuxNativeLockfileRule,
   editorAttributeRule,
   cmsUnknownAttributeRule,
   cmsListNameRule,
@@ -956,7 +989,7 @@ var RULES = [
   jellycubeDomainRule
 ];
 function needsText(path, options) {
-  return path === "package.json" || path === CMS_MANIFEST_PATH || CONFIG_NAMES.includes(path) || isMarkupPath(path) || options.host && isHostScanPath(path);
+  return path === "package.json" || path === "package-lock.json" && !options.host || path === CMS_MANIFEST_PATH || CONFIG_NAMES.includes(path) || isMarkupPath(path) || options.host && isHostScanPath(path);
 }
 function checkTemplate(files2, options) {
   const ordered = [...files2].sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0);
