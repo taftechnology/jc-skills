@@ -21,6 +21,10 @@
    `--json` for machine-readable output. Errors are pre-flight refusals; warnings cost
    editability or a binding; info is context. Exit code 1 when there are errors.
 
+   An AI agent connected over MCP runs the same engine without the script:
+   `project.check` on a local folder, or `project.cloud.check` on a cloud
+   project (with `build: true` to also run the install-and-build test).
+
 2. Install and build the way the import does, from a clean copy:
 
    ```bash
