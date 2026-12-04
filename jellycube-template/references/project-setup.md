@@ -44,11 +44,11 @@ Your `package.json` scripts are **not** used.
   (`SCRIPT_ALLOWLIST`). Any other dependency that needs a `postinstall` script to work will be
   broken in the build.
 - The build is the project's own Astro binary: `./node_modules/.bin/astro build --outDir <dir>`.
-- The build runs on Alpine Linux (Node 22.13.0, musl — the container image is pinned, so every import builds on the same patch). If it fails for a missing Linux native package,
+- The build runs on Alpine Linux (Node 22.23.5, musl — the container image is pinned, so every import builds on the same patch). If it fails for a missing Linux native package,
   the install is retried once with optional dependencies (`npm install --ignore-scripts --include=optional`).
   `prebuild`/`postbuild` scripts and a custom `build` script never run. Astro integrations in
   the config do run (they are part of `astro build`).
-- The container runs Node 22.13.0.
+- The container runs Node 22.23.5.
 - Time budgets: 8 minutes per command, 15 minutes for the whole container phase
   (`DEFAULT_IMPORT_LIMITS`).
 - The original project is built **twice** ("double baseline"). Whatever differs between the two

@@ -26,7 +26,7 @@ collection that pages also bind with `data-cms-*` keeps working after that switc
   The Markdown body is edited as formatted text unless it uses things the editor can't write
   back (MDX imports, components, expressions, HTML, tables, footnotes, reference links, task
   lists), in which case it opens as Markdown source.
-- Image fields upload PNG, JPEG or WebP up to 8 MB and store the returned address. Fields using
+- Image fields upload PNG, JPEG, WebP or scrubbed SVG up to 8 MB and store the returned address. Fields using
   Astro's `image()` helper take a path only.
 - New fields are inserted as optional; reserved and duplicate names are refused.
 - Detail pages are collection templates (`[slug].astro`): see `editability.md`.

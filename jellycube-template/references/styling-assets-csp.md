@@ -31,7 +31,7 @@ The deploy builds with the project's real Tailwind pipeline and checks preview C
   `public/` with a root-relative path, or absolute `https:` URLs, both work.
 - Images rendered by `astro:assets` / `<Image />` / imported files work but their `src` is
   generated, so they can't be replaced in the editor.
-- Uploads (editor and CMS): PNG, JPEG or WebP, up to 8 MB.
+- Uploads (editor and CMS): PNG, JPEG, WebP or scrubbed SVG, up to 8 MB.
 - Hashed `/_astro/` assets are compared by content hash during verification, so bundling
   differences don't fail a page.
 - Host sites: `img-src` allows any `https:` image, `data:` and self.
