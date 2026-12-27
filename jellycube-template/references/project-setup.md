@@ -25,8 +25,8 @@ Notes only (never refused): no `packageManager` field (the lockfile decides the 
 manager); no Tailwind (styling runs built-only).
 
 Warning (never refused): an npm lockfile that installs rollup, @tailwindcss/oxide or lightningcss
-without their Alpine Linux (musl) builds, for example `@rollup/rollup-linux-x64-musl`. The build runs on
-Alpine Linux, so such a lockfile installs but `astro build` fails. Fix it with
+without the Linux builds Jellycube needs, for example `@rollup/rollup-linux-x64-musl`. The build runs on
+Linux, so such a lockfile installs but `astro build` fails. Fix it with
 `npm install --package-lock-only --os=linux --cpu=x64 --libc=musl` (npm 10+), or delete
 `package-lock.json` and `node_modules` and run `npm install` again.
 
@@ -40,17 +40,15 @@ Your `package.json` scripts are **not** used.
 - Install from the lockfile only, with lifecycle scripts off:
   `npm ci --ignore-scripts --no-audit --no-fund` (npm), `pnpm install --frozen-lockfile --ignore-scripts --ignore-pnpmfile --package-import-method=copy`,
   `yarn install --frozen-lockfile --ignore-scripts`, `bun install --frozen-lockfile --ignore-scripts`.
-- Only `esbuild`, `sharp`, `@parcel/watcher` and `lightningcss` get their native build step re-run
-  (`SCRIPT_ALLOWLIST`). Any other dependency that needs a `postinstall` script to work will be
+- Only `esbuild`, `sharp`, `@parcel/watcher` and `lightningcss` get their native build step re-run.
+  Any other dependency that needs a `postinstall` script to work will be
   broken in the build.
 - The build is the project's own Astro binary: `./node_modules/.bin/astro build --outDir <dir>`.
-- The build runs on Alpine Linux (Node 22.23.5, musl — the container image is pinned, so every import builds on the same patch). If it fails for a missing Linux native package,
+- The build runs on Linux with Node 22.23.5, the same version for every import. If it fails for a missing Linux native package,
   the install is retried once with optional dependencies (`npm install --ignore-scripts --include=optional`).
   `prebuild`/`postbuild` scripts and a custom `build` script never run. Astro integrations in
   the config do run (they are part of `astro build`).
-- The container runs Node 22.23.5.
-- Time budgets: 8 minutes per command, 15 minutes for the whole container phase
-  (`DEFAULT_IMPORT_LIMITS`).
+- Time budgets: 8 minutes per command, 15 minutes for the whole import.
 - The original project is built **twice** ("double baseline"). Whatever differs between the two
   builds (a timestamp, a random id) is excluded from verification, so it cannot fail the import,
   but it is noise. Deterministic builds give the cleanest result.
@@ -74,7 +72,7 @@ and libraries however the project already does.
 
 The import writes its own files into the project. Keep these names free:
 
-- `jellycube/` (IR in `jellycube/ir`, page modules in `jellycube/pages`, content edits as
+- `jellycube/` (page data in `jellycube/ir`, page modules in `jellycube/pages`, content edits as
   `jellycube/**/*.json`)
 - `.jellycube/` (build scratch: baselines, converted output, parked pages)
 - `src/components/jellycube/`, `src/lib/jellycube/` (editor runtime)

@@ -565,6 +565,7 @@ var codeOnlyRouteRule = {
 };
 
 // engines/mcp/templateRules/rules/editorAttribute.ts
+var KEPT = /* @__PURE__ */ new Set(["data-jc-island", "data-jc-props", "data-jc-form"]);
 var editorAttributeRule = {
   id: "editor-attribute",
   run(context) {
@@ -572,7 +573,7 @@ var editorAttributeRule = {
       for (const tag of file.tags) {
         for (const [name] of tag.attrs) {
           const lower = name.toLowerCase();
-          if (lower.startsWith("data-jc-") && lower !== "data-jc-island" && lower !== "data-jc-props") {
+          if (lower.startsWith("data-jc-") && !KEPT.has(lower)) {
             context.add("warning", "editor-attribute", `${name} is a Jellycube editor attribute; the import strips it.`, file.path, tag.line);
           }
         }
@@ -714,7 +715,7 @@ var linuxNativeLockfileRule = {
     context.add(
       "warning",
       "linux-native-lockfile",
-      `The lockfile lists ${missing.join(", ")} but no Alpine Linux build (${missing.map(() => "*-linux-x64-musl").join(", ")}). It was probably made on Windows or macOS. Jellycube builds on Alpine Linux (musl): run \`npm install --package-lock-only --os=linux --cpu=x64 --libc=musl\` (npm 10+) or delete package-lock.json and node_modules and run npm install again, then upload again.`,
+      `The lockfile lists ${missing.join(", ")} but no matching Linux build (${missing.map(() => "*-linux-x64-musl").join(", ")}). It was probably made on Windows or macOS. Jellycube builds on Linux: run \`npm install --package-lock-only --os=linux --cpu=x64 --libc=musl\` (npm 10+) or delete package-lock.json and node_modules and run npm install again, then upload again.`,
       "package-lock.json"
     );
   }
@@ -774,6 +775,143 @@ var noPagesRule = {
   run(context) {
     if (context.pages.length === 0) {
       context.add("error", "no-pages", "No .astro pages under src/pages.");
+    }
+  }
+};
+
+// engines/mcp/templateRules/rules/nodeEngine.ts
+var BUILD_NODE_VERSION = "22.23.5";
+function parseVersion(value) {
+  const cleaned = value.trim().replace(/^[v=\s]+/, "").replace(/[-+].*$/, "");
+  const parts = cleaned.split(".");
+  if (parts.length > 3) return null;
+  const numbers = [];
+  for (const part of parts) {
+    if (part === "" || part === "*" || part.toLowerCase() === "x") {
+      numbers.push(0);
+      continue;
+    }
+    if (!/^\d+$/.test(part)) return null;
+    numbers.push(Number.parseInt(part, 10));
+  }
+  while (numbers.length < 3) numbers.push(0);
+  return [numbers[0], numbers[1], numbers[2]];
+}
+function compare(left, right) {
+  for (let index = 0; index < 3; index += 1) {
+    if (left[index] !== right[index]) {
+      return left[index] < right[index] ? -1 : 1;
+    }
+  }
+  return 0;
+}
+function caretUpper(target, minorGiven, patchGiven) {
+  if (target[0] !== 0) return [target[0] + 1, 0, 0];
+  if (minorGiven && target[1] !== 0) return [0, target[1] + 1, 0];
+  if (minorGiven && patchGiven) return [0, target[1], target[2] + 1];
+  return [0, target[1] + 1, 0];
+}
+function satisfiesComparator(version, comparator) {
+  const trimmed = comparator.trim();
+  if (trimmed === "" || trimmed === "*" || trimmed.toLowerCase() === "x") return true;
+  const operator = (/^(>=|<=|>|<|=|~|\^|v)/.exec(trimmed)?.[1] ?? "").replace(/^v/, "");
+  const rest = operator === "" || operator === "=" ? trimmed.replace(/^v/, "") : trimmed.slice(operator.length === 1 && (operator === "~" || operator === "^") ? 1 : operator.length).trim();
+  const dotted = rest.split(".");
+  const target = parseVersion(rest);
+  if (target === null) return null;
+  const minorGiven = dotted.length >= 2 && dotted[1] !== "" && dotted[1] !== void 0 && dotted[1].toLowerCase() !== "x" && dotted[1] !== "*";
+  const patchGiven = dotted.length >= 3;
+  switch (operator) {
+    case "":
+    case "=":
+      if (!minorGiven) return version[0] === target[0];
+      if (dotted[1] !== void 0 && (dotted[1].toLowerCase() === "x" || dotted[1] === "*")) return version[0] === target[0];
+      if (!patchGiven) return version[0] === target[0] && version[1] === target[1];
+      if (dotted[2] !== void 0 && (dotted[2].toLowerCase() === "x" || dotted[2] === "*")) return version[0] === target[0] && version[1] === target[1];
+      return compare(version, target) === 0;
+    case ">=":
+      return compare(version, target) >= 0;
+    case "<=":
+      return compare(version, target) <= 0;
+    case ">":
+      return compare(version, target) > 0;
+    case "<":
+      return compare(version, target) < 0;
+    case "^":
+      return compare(version, target) >= 0 && compare(version, caretUpper(target, minorGiven, patchGiven)) < 0;
+    case "~":
+      return compare(version, target) >= 0 && compare(version, minorGiven ? [target[0], target[1] + 1, 0] : [target[0] + 1, 0, 0]) < 0;
+    default:
+      return null;
+  }
+}
+function satisfiesNodeRange(version, range) {
+  const parsed = parseVersion(version);
+  if (parsed === null) return null;
+  let answer = null;
+  for (const alternative of range.split("||")) {
+    const comparators = alternative.trim().split(/\s+/).filter((part) => part !== "" && part.toLowerCase() !== "||");
+    let holds = true;
+    for (const comparator of comparators) {
+      if (comparator === "-") {
+        holds = null;
+        break;
+      }
+      const part = satisfiesComparator(parsed, comparator);
+      if (part === null) {
+        holds = null;
+        break;
+      }
+      if (!part) {
+        holds = false;
+        break;
+      }
+    }
+    if (holds === true) return true;
+    if (holds === false) answer = false;
+  }
+  return answer;
+}
+function astroEngineFromLockfile(text) {
+  const anchor = text.indexOf('"node_modules/astro"');
+  if (anchor === -1) return null;
+  const window = text.slice(anchor, anchor + 3e3);
+  const nextPackage = window.slice(1).search(/"node_modules\//);
+  const scope = nextPackage === -1 ? window : window.slice(0, nextPackage + 1);
+  const version = /"version"\s*:\s*"([^"]+)"/.exec(scope)?.[1];
+  const node = /"node"\s*:\s*"([^"]+)"/.exec(scope)?.[1];
+  if (version === void 0 || node === void 0) return null;
+  return { version, node };
+}
+var nodeEngineRule = {
+  id: "node-engine",
+  run(context) {
+    const engines = record(field(context.pkg, "engines"));
+    const required = engines["node"];
+    if (typeof required === "string" && required.trim() !== "") {
+      const ok = satisfiesNodeRange(BUILD_NODE_VERSION, required);
+      if (ok === false) {
+        context.add(
+          "error",
+          "node-engine",
+          `package.json requires Node ${required}, but Jellycube builds on Node ${BUILD_NODE_VERSION} (pinned). Loosen engines.node to include it, or the import's own build will fail the same way.`,
+          "package.json"
+        );
+      }
+    }
+    if (context.lockfile === "package-lock.json") {
+      const text = context.byPath.get("package-lock.json")?.text;
+      if (typeof text === "string" && text !== "") {
+        const astro = astroEngineFromLockfile(text);
+        if (astro !== null && satisfiesNodeRange(BUILD_NODE_VERSION, astro.node) === false) {
+          context.add(
+            "error",
+            "node-engine",
+            `The lockfile resolves Astro ${astro.version}, which needs Node ${astro.node}, but Jellycube builds on Node ${BUILD_NODE_VERSION} (pinned). Pin Astro to a version the build supports (for example the 7.3 line), or the import's own build will refuse to run.`,
+            "package-lock.json"
+          );
+        }
+      }
     }
   }
 };
@@ -874,6 +1012,58 @@ var tailwindBuiltOnlyRule = {
     const major = version?.[1] === void 0 ? null : Number(version[1]);
     if (major === 3) {
       context.add("note", "tailwind-built-only", "Tailwind v3: the editor preview runs built-only (no in-browser compiler).", "package.json");
+    }
+  }
+};
+
+// engines/mcp/templateRules/rules/unresolvedPageImport.ts
+var IMPORT_SPECIFIER = /import\s+(?:[^'";]*?\s+from\s+)?['"](\.[^'"]+)['"]/g;
+var RESOLVABLE_EXTENSIONS = [".astro", ".ts", ".js", ".mjs", ".cjs", ".mts", ".cts", ".json", ".css"];
+function resolveRelative(fromPath, specifier, paths) {
+  const directory = fromPath.includes("/") ? fromPath.slice(0, fromPath.lastIndexOf("/")) : "";
+  const absolute = directory === "" ? [] : directory.split("/");
+  for (const segment of specifier.split("/")) {
+    if (segment === "" || segment === ".") continue;
+    if (segment === "..") {
+      if (absolute.length === 0) return false;
+      absolute.pop();
+      continue;
+    }
+    absolute.push(segment);
+  }
+  const target = absolute.join("/");
+  if (target === "") return false;
+  if (paths.has(target)) return true;
+  for (const extension of RESOLVABLE_EXTENSIONS) {
+    if (paths.has(`${target}${extension}`)) return true;
+    if (paths.has(`${target}/index${extension}`)) return true;
+  }
+  return false;
+}
+var unresolvedPageImportRule = {
+  id: "unresolved-page-import",
+  run(context) {
+    const paths = new Set(context.paths);
+    for (const file of context.files) {
+      if (file.text === null || file.text === "") continue;
+      if (!/\.(astro|[cm]?[jt]s)$/.test(file.path)) continue;
+      if (file.path.includes("jellycube/") || file.path.startsWith(".jellycube/")) continue;
+      IMPORT_SPECIFIER.lastIndex = 0;
+      let match;
+      const reported = /* @__PURE__ */ new Set();
+      while ((match = IMPORT_SPECIFIER.exec(file.text)) !== null) {
+        const specifier = match[1];
+        if (reported.has(specifier) || resolveRelative(file.path, specifier, paths)) continue;
+        reported.add(specifier);
+        const line = file.text.slice(0, match.index).split("\n").length;
+        context.add(
+          "warning",
+          "unresolved-page-import",
+          `\u201C${file.path}\u201D imports \u201C${specifier}\u201D, which is not in the project. The import's build will fail to resolve it \u2014 check the path (extensionless and /index imports are allowed) or the file it should point at.`,
+          file.path,
+          line
+        );
+      }
     }
   }
 };
@@ -986,7 +1176,9 @@ var RULES = [
   cmsManifestRule,
   cmsManifestPathRule,
   cmsManifestPageRule,
-  jellycubeDomainRule
+  jellycubeDomainRule,
+  nodeEngineRule,
+  unresolvedPageImportRule
 ];
 function needsText(path, options) {
   return path === "package.json" || path === "package-lock.json" && !options.host || path === CMS_MANIFEST_PATH || CONFIG_NAMES.includes(path) || isMarkupPath(path) || options.host && isHostScanPath(path);

@@ -47,7 +47,7 @@ The deploy builds with the project's real Tailwind pipeline and checks preview C
 - Dynamic routes: see `editability.md` (collection templates; rest and mixed routes stay code).
 - Database collection pages live at `/<collection>` and `/<collection>/<slug>` and never replace
   a real page of the release.
-- Edge order: hostname → site → redirects → pointer → asset → site 404. Ship a `404` page if you
+- Redirects are applied first, then the page or file, then the site's 404. Ship a `404` page if you
   want a styled not-found page (Jellycube serves "the site's own 404 page" for unknown entries).
   Redirect rules are managed in the dashboard, not in the project.
 

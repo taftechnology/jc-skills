@@ -4,7 +4,7 @@
 
 | Kept as is | Changed or removed |
 | --- | --- |
-| Your source files, frontmatter (verbatim), components, styles, `public/` | Page markup is stored as IR (`jellycube/ir`) and rendered through generated modules (`jellycube/pages`); a page that doesn't verify keeps its original source |
+| Your source files, frontmatter (verbatim), components, styles, `public/` | Page markup is stored as data (`jellycube/ir`) and rendered through generated modules (`jellycube/pages`); a page that doesn't verify keeps its original source |
 | `data-cms-*` attributes (removed only from **served** pages, at request time) | Every `data-jc-*` attribute except `data-jc-island` and `data-jc-props` |
 | `data-jc-island`, `data-jc-props` | Tailwind v4 stylesheets get a marked `@source not` block during the converted build only (removed afterwards) |
 | Scripts, styles, comments, expressions (as locked fragments, reproduced exactly) | — |
