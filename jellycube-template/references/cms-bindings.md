@@ -26,7 +26,7 @@ collection that pages also bind with `data-cms-*` keeps working after that switc
   The Markdown body is edited as formatted text unless it uses things the editor can't write
   back (MDX imports, components, expressions, HTML, tables, footnotes, reference links, task
   lists), in which case it opens as Markdown source.
-- Image fields upload PNG, JPEG or WebP up to 8 MB and store the returned address. Fields using
+- Image fields upload PNG, JPEG, WebP or scrubbed SVG up to 8 MB and store the returned address. Fields using
   Astro's `image()` helper take a path only.
 - New fields are inserted as optional; reserved and duplicate names are refused.
 - Detail pages are collection templates (`[slug].astro`): see `editability.md`.
@@ -155,6 +155,9 @@ optional manifest at `public/_jellycube/cms.json` (served as `/_jellycube/cms.js
   own address. Use roles (`@title`, `@image`, `@summary`, `@url`, `@label`, `@collectionUrl`) on
   them so they fit any collection. The Jellycube starters put them in
   `src/pages/jellycube-cms/collection.astro` and `item.astro`; any path works.
+- A template with no fallback pages gets Jellycube's own default list and entry pages
+  instead, written in the site's own layout and styling at import: its pages win over the
+  defaults, the defaults only fill the gap.
 - Paths: start with `/`, no `//`, `\`, `:`, `.` or `..` segments, ≤512 chars. Malformed pieces are
   dropped silently.
 - A real page of the release at the same address wins over a fallback page (a collection named

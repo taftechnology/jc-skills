@@ -4,7 +4,7 @@
 
 | Kept as is | Changed or removed |
 | --- | --- |
-| Your source files, frontmatter (verbatim), components, styles, `public/` | Page markup is stored as IR (`jellycube/ir`) and rendered through generated modules (`jellycube/pages`); a page that doesn't verify keeps its original source |
+| Your source files, frontmatter (verbatim), components, styles, `public/` | Page markup is stored as data (`jellycube/ir`) and rendered through generated modules (`jellycube/pages`); a page that doesn't verify keeps its original source |
 | `data-cms-*` attributes (removed only from **served** pages, at request time) | Every `data-jc-*` attribute except `data-jc-island` and `data-jc-props` |
 | `data-jc-island`, `data-jc-props` | Tailwind v4 stylesheets get a marked `@source not` block during the converted build only (removed afterwards) |
 | Scripts, styles, comments, expressions (as locked fragments, reproduced exactly) | — |
@@ -20,6 +20,10 @@
    Add `--host` for a template made for a host app (turns on the Jellycube-domain warning),
    `--json` for machine-readable output. Errors are pre-flight refusals; warnings cost
    editability or a binding; info is context. Exit code 1 when there are errors.
+
+   An AI agent connected over MCP runs the same engine without the script:
+   `project.check` on a local folder, or `project.cloud.check` on a cloud
+   project (with `build: true` to also run the install-and-build test).
 
 2. Install and build the way the import does, from a clean copy:
 

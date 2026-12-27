@@ -7,7 +7,7 @@ license: MIT
 # Jellycube-compatible Astro templates and sites
 
 Jellycube imports an Astro project, converts its pages into editable data, verifies the
-converted HTML matches the original build, and serves it from Cloudflare. This skill lists what
+converted HTML matches the original build, and serves it. This skill lists what
 Jellycube needs from the project. It adds those requirements; it decides nothing else.
 
 ## Ground rules (read first)
