@@ -51,7 +51,7 @@ The host lists islands at `GET /islands` (signed). Each item:
   "props": { "type": "object", "properties": { "eventSlug": { "type": "string", "maxLength": 128 } }, "required": ["eventSlug"] } }
 ```
 
-- `script`: `https:` on the host's `apiBaseUrl` origin or one of its `allowedOrigins` (`http:` on a
+- `script`: `https:` on the public URL's origin exactly, the one that serves `/jellycube` (`http:` on a
   local hostname only in local development).
 - `integrity`: `sha384-` or `sha512-` base64 of the exact file. Don't compute it by hand: the host
   packages print it (`jellycube-server sri <file>`, `python -m jellycube_host sri <file>`,

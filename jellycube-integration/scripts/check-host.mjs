@@ -196,7 +196,7 @@ async function checkDiscovery(base) {
     return;
   }
   const { issuer, jwks_uri: jwksUri } = discovery.json;
-  report(issuer === base ? 'OK' : 'ERROR', 'discovery', issuer === base ? `issuer ${issuer}` : `issuer is ${issuer}, but the handler is at ${base}. JELLYCUBE_PUBLIC_URL must equal the public URL on the Developers page, and the handler must be mounted at <public URL>/jellycube`);
+  report(issuer === base ? 'OK' : 'ERROR', 'discovery', issuer === base ? `issuer ${issuer}` : `issuer is ${issuer}, but the handler is at ${base}. JELLYCUBE_PUBLIC_URL must equal the public URL in Workspace Settings > Integration, and the handler must be mounted at <public URL>/jellycube`);
   report(jwksUri === `${issuer}/.well-known/jwks.json` ? 'OK' : 'ERROR', 'discovery', `jwks_uri ${jwksUri}`);
 
   const jwks = await call(jwksUri ?? `${base}/.well-known/jwks.json`);
@@ -496,7 +496,9 @@ async function ping(keys, tenantRef) {
   const apiUrl = (process.env.JELLYCUBE_API_URL ?? '').trim().replace(/\/+$/, '');
   if (apiUrl === '') return report('ERROR', 'ping', 'JELLYCUBE_API_URL is not set');
   const url = `${apiUrl}/ping`;
-  const answer = await signedGet(keys, url, tenantRef, '');
+  let answer = await signedGet(keys, url, tenantRef, '');
+  // One dropped connection says nothing about the keys.
+  if (!answer.status) answer = await signedGet(keys, url, tenantRef, '');
   if (answer.status === 200 && answer.json?.ok === true) report('OK', 'ping', `Jellycube accepts the keys (host ${answer.json.hostId})`);
   else report('ERROR', 'ping', `${describe(answer)}${answer.json?.detail ? `: ${answer.json.detail}` : ''}`);
 }

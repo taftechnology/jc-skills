@@ -564,6 +564,21 @@ var codeOnlyRouteRule = {
   }
 };
 
+// engines/mcp/templateRules/rules/pageStyle.ts
+var pageStyleRule = {
+  id: "page-style",
+  run(context) {
+    if (!context.host) return;
+    for (const file of context.markup) {
+      if (!file.path.startsWith("src/pages/")) continue;
+      const style = file.tags.find((tag) => tag.name.toLowerCase() === "style");
+      if (style !== void 0) {
+        context.add("error", "page-style", "A page with a <style> block stays code only, so the template check fails. Move the CSS to a stylesheet file and import it, or put the block in a layout or component.", file.path, style.line);
+      }
+    }
+  }
+};
+
 // engines/mcp/templateRules/rules/editorAttribute.ts
 var KEPT = /* @__PURE__ */ new Set(["data-jc-island", "data-jc-props", "data-jc-form"]);
 var editorAttributeRule = {
@@ -1150,6 +1165,7 @@ var RULES = [
   scriptsNotRunRule,
   reservedPathRule,
   codeOnlyRouteRule,
+  pageStyleRule,
   tailwindBelow41Rule,
   tailwindBuiltOnlyRule,
   generatedImageSrcRule,

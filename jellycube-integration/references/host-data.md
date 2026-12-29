@@ -119,6 +119,8 @@ The editor never edits host data. On a block bound to a host collection it offer
   literal `'{slug}'`, to make a template. Build the URL by plain concatenation: don't
   `encodeURIComponent` the slug (an encoded `%7Bslug%7D` fails the package's check). The editor
   encodes the real slug when it fills the template in.
+- The link carries only the slug. When two communities can have the same slug, use the community
+  whose editor is open: `onEditInHost` runs on that page, so it already knows which one it is.
 - `manageUrl` is the list screen, used when no single item is selected.
 - Both must be `https:` addresses on the host's admin origins (or `http:` on a local name in
   local development). Otherwise the handler answers `500 host_error` naming the collection.
