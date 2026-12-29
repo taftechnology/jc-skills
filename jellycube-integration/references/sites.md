@@ -27,7 +27,8 @@ There are two ways to use a template. Let the user choose:
 - Templates belong to the host, not to one community. Any of the host's `tenantRef`s can upload,
   list, get, rename or delete them. The workspace's Full-access members see and change the same
   library on Jellycube's Templates page (upload, rename, delete), so read the list from Jellycube
-  rather than keeping a copy. A delete from either side is final; deleting answers `409` while a
+  rather than keeping a copy. To pick one for a new site, keep its `templateId` in the host's own
+  settings, or take the newest `ready` one with the name you uploaded it under. A delete from either side is final; deleting answers `409` while a
   template is `checking`.
 - **A template is a snapshot.** Changing the template's files changes nothing on Jellycube until
   the host uploads again (new `templateId`) or sends the new zip. **Existing sites never change**:
@@ -47,6 +48,12 @@ const { siteId, status, address } = await jellycube.sites.create({
 });
 // store { siteId, siteRef, label, address, status } on the community right away
 ```
+
+- `address` is a full origin, for example `https://st-anne.jellycube.cc`: link to it as it is, and
+  don't add `https://` again.
+- There's no field for a title or first text. To show a community's own name on its site, serve it
+  as a one-item host collection (`host-data.md`) that the template's header binds to; plain pages
+  keep the template's own titles until someone edits them.
 
 - The community's Jellycube workspace is created automatically with its first site. Jellycube
   doesn't limit sites per community. "One website per community" is the host's own rule, if it
@@ -157,7 +164,7 @@ IDs and calls `onEvent(event)` once per event:
 
 - The link shows the latest **saved** edits, view only, in a bar with Desktop, Tablet and Mobile
   sizes, with no Jellycube name. It's never indexed and never expires on its own.
-- With a password set, the link (and `https://<address>/_preview/`) asks for it first, then sets
+- With a password set, the link (and `<address>/_preview/`) asks for it first, then sets
   a 24-hour cookie for that site's address only. Wrong guesses are rate-limited (5 per minute
   per IP, 30 failures per 10 minutes per site, then `429`).
 - `full` users can also manage both from the editor's **Share** button. Restrict the host's own

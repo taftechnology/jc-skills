@@ -48,7 +48,7 @@ get one.
 | Name | Any name. Only the developer sees it |
 | Public URL | The origin where the server package's handler is reachable, for example `https://admin.example.com`. Jellycube derives: issuer `<public URL>/jellycube`, JWKS `<issuer>/.well-known/jwks.json`, Host API `<issuer>`, webhooks `<issuer>/webhooks` |
 | Admin origins (1 to 10) | Every origin whose pages show the embedded editor. Filled in from the public URL; change it if the admin lives elsewhere |
-| Role table | The host's own role names, spelled exactly as `getUser` returns them, each mapped to a tier: **full** (edit, publish, site settings, preview sharing and password), **editor** (edit pages and content, share previews), **viewer** (look only). A role that isn't listed can't open the editor (`403 role_not_allowed`) |
+| Role table | The host's own role names, spelled exactly as `getUser` returns them, each mapped to a tier: **full** (edit, publish, site settings, preview sharing and password), **editor** (edit pages and content; no publishing, settings or preview sharing), **viewer** (look only). A role that isn't listed can't open the editor (`403 role_not_allowed`) |
 | Custom domain (optional) | The domain the sites go live on. It can also be added later in the integration's **Domain** tab (`sites.md`, "Own domain") |
 | "I use my own sign-in provider" (optional) | Issuer, JWKS URL and audience of the host's own OIDC provider (`server.md`, "Own sign-in provider") |
 
@@ -96,7 +96,9 @@ Each can be passed as an option to `createJellycube({ apiUrl, hostId, keyId, key
 publicUrl, signinKey, basePath })` instead. `basePath` defaults to `/jellycube`. A missing or
 malformed value throws `JellycubeConfigError { variable }` naming the variable, never its
 value, **at first use**, so the app still starts when the integration isn't configured yet.
-Use that to show "Website builder isn't set up" instead of crashing.
+Use that to show "Website builder isn't set up" instead of crashing. The mounted handler throws it
+too, on its first request, and a framework turns that into its own error page: until the values
+are set, answer `/jellycube/*` with a plain `503` yourself.
 
 The browser needs two non-secret values: `hostId` and the **editor origin**. On Jellycube's
 production service the editor origin is `https://api.jellycube.app`, the same origin as the

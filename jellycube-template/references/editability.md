@@ -32,6 +32,10 @@ controls, no adding, removing or reordering sections.
 | HTML comments | `comment` |
 | `<Fragment>` | the wrapper is kept as code; its children still convert |
 
+A page file with a `<style>` block can't be converted at all: the whole page stays code only. In a
+host template that fails the template check. Keep page CSS in a stylesheet file and import it;
+`<style>` in layouts and components is fine.
+
 Attributes: only quoted literal values are editable. Expression (`a={x}`), spread (`{...p}`),
 shorthand (`{href}`) and template-literal values stay code ("come from expressions, so their
 values are not editable until a developer makes them static"). `class:list` and other Astro

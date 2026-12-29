@@ -9,7 +9,7 @@ in one run.
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | `JellycubeConfigError` naming a variable | Env var missing or malformed (often a stray quote or newline from copy-paste) | Set it and restart. Read env with `.trim()` |
-| Every call: `401 signature_invalid` | Key ID and secret don't belong together (one updated, the other not), a stale copy of the secret in another file, a retired key, or an API URL for a different Jellycube environment | `jellycube.ping({ tenantRef })` after each change. Keep **one** source for the four values. If the secret is lost, create a new key on the Developers page |
+| Every call: `401 signature_invalid` | Key ID and secret don't belong together (one updated, the other not), a stale copy of the secret in another file, a retired key, or an API URL for a different Jellycube environment | `jellycube.ping({ tenantRef })` after each change. Keep **one** source for the four values. If the secret is lost, create a new key in **Workspace Settings > Integration** |
 | `401 timestamp_out_of_range` | Server clock more than 5 minutes off (VMs, containers and WSL after sleep) | Sync the clock with NTP |
 | `401 replayed_request` on calls to Jellycube | A retry wrapper (axios-retry, a fetch wrapper, a queue) re-sends the **same signed request** | Retry through the package method, which signs each attempt, or sign again for each attempt |
 | `503 sdk_not_configured` | That Jellycube environment has the integration off, or the API URL points at the wrong environment | Use the API URL from the credentials of the environment you registered on |
