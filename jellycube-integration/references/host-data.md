@@ -37,7 +37,7 @@ jellycube.handler({
 const toItem = (row) => ({
   slug: row.slug,                                     // stable, URL-safe
   fields: { title: row.title, date: row.startsOn /* YYYY-MM-DD */, location: row.location ?? undefined, image: row.imageUrl ?? undefined, rsvp: row.rsvp },
-  body: row.descriptionMarkdown ?? '',
+  body: row.descriptionMarkdown ?? '',                // stored as HTML? htmlToMarkdown(row.descriptionHtml)
   updatedAt: row.updatedAt.toISOString(),
 });
 ```
@@ -51,7 +51,7 @@ signature. Return only items that should be public (published, not drafts, not p
 | --- | --- |
 | Key | `^[A-Za-z0-9._-]{1,128}$`. The template binds it as a collection **name**: lowercased, with `.` and `_` turned into `-` (`engagement.events` → `engagement-events`). The name must match `^[a-z][a-z0-9-]{0,47}$`, so start the key with a letter and keep it short |
 | Fields | 1 to 50. Name `^[A-Za-z][A-Za-z0-9_]{0,47}$`. Types: `text` (≤2,000 characters), `longText` (≤100,000), `number`, `boolean`, `date` (**`YYYY-MM-DD`**), `url` (full `https://` address), `email`, `image` (an `https://` address or a path), `choice` (with `options`, values must be one of them), `tags` (array of strings, ≤100). `required: true` means every item must have it. Don't use the reserved names `slug`, `body`, `id`, `status`, `version`, `createdAt`, `updatedAt`, `publishedAt` as field names |
-| Item | `{ slug, fields, body?, updatedAt?, publishedAt? }`. `slug` matches `^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$`: lowercase, digits, hyphens, ≤80. `body` is Markdown, ≤100,000 characters. Dates are ISO date-times, like `2026-10-01T09:00:00Z` |
+| Item | `{ slug, fields, body?, updatedAt?, publishedAt? }`. `slug` matches `^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$`: lowercase, digits, hyphens, ≤80. `body` is **Markdown, never HTML**, ≤100,000 characters. Dates are ISO date-times, like `2026-10-01T09:00:00Z` |
 | Optional empty values | Leave the field out (or `undefined`). An empty string fails typed fields such as `date`, `url`, `email`, `image` and `number` |
 | Paging | `list` returns `{ items, next }`. `next` is an opaque cursor string, or `null` on the last page. Jellycube reads at most 20 pages, 4 MB per page and 5,000 items per collection |
 | Errors | An invalid item makes the handler answer `500 host_error`, and `onError` names the field. Jellycube then keeps the last good copy and the editor says the data couldn't refresh |
@@ -59,6 +59,14 @@ signature. Return only items that should be public (published, not drafts, not p
 - **Slugs from IDs:** many databases use IDs like `svc_marys_sun` or `42`. Make a stable slug
   (`svc-marys-sun`, `event-42`, or a real URL slug), use the **same** function in `list`, `get`,
   the template and `notifySourceChanged`, and map it back in `get`.
+- **Text stored as HTML:** check what the host's editor saves (Quill, TipTap, CKEditor and most
+  others save HTML). HTML in `body` shows on the website as text, tags and all. Convert it in
+  `toItem`: `import { htmlToMarkdown } from '@jellycube/server'`, then
+  `body: htmlToMarkdown(row.descriptionHtml)` (Python `html_to_markdown` from `jellycube_host`, PHP
+  `Jellycube::htmlToMarkdown()`). In JavaScript it needs `1.0.0-alpha.9` or later. Don't write
+  your own converter or add a library. It keeps paragraphs, headings, bold, italics, line breaks,
+  lists, links, images, quotes, code and simple tables, and leaves out scripts, styles, forms and
+  unsafe links. Relative links are kept as they are, so write full addresses for the host's own pages.
 - The package builds `itemsUrl`, `itemUrlTemplate`, `editUrlTemplate` and `manageUrl` itself
   from the public URL. Never write them by hand.
 - The template binds these names before any data exists: its own sample content shows until

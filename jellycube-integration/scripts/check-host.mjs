@@ -369,6 +369,21 @@ function checkItem(where, collection, item, problems) {
   }
 }
 
+const HTML_TAG = /<\/?(?:p|div|span|br|hr|b|strong|i|em|u|s|a|ul|ol|li|h[1-6]|img|table|tr|td|th|blockquote|font|script|style)(?:\s[^<>]*)?\/?>/i;
+
+/** Whether a body is HTML. Markdown may show a tag as code, so code is left out first. */
+function looksLikeHtml(body) {
+  if (typeof body !== 'string' || !body.includes('<')) return false;
+  let fenced = false;
+  return body.split('\n').some((line) => {
+    if (/^\s*(?:```|~~~)/.test(line)) {
+      fenced = !fenced;
+      return false;
+    }
+    return !fenced && HTML_TAG.test(line.replace(/`[^`]*`/g, '').replace(/\\</g, ''));
+  });
+}
+
 async function checkCollections(keys, base, tenantRef, siteRef) {
   const answer = await signedGet(keys, `${base}/collections`, tenantRef, siteRef);
   if (answer.status === 404) return report('INFO', 'collections', 'not offered');
@@ -409,6 +424,7 @@ async function checkCollections(keys, base, tenantRef, siteRef) {
     let url = collection.itemsUrl;
     let pages = 0;
     let firstSlug = null;
+    const html = [];
     while (url !== null && pages < MAX_PAGES) {
       const page = await signedGet(keys, url, tenantRef, siteRef);
       pages += 1;
@@ -427,6 +443,7 @@ async function checkCollections(keys, base, tenantRef, siteRef) {
           if (seen.has(item.slug)) problems.push(`slug ${item.slug} appears twice`);
           seen.add(item.slug);
           firstSlug ??= item.slug;
+          if (collection.hasBody && looksLikeHtml(item.body)) html.push(item.slug);
         }
       }
       const next = page.json.next ?? null;
@@ -447,6 +464,7 @@ async function checkCollections(keys, base, tenantRef, siteRef) {
       if (missing.status !== 404) problems.push(`an unknown slug should answer 404, got ${describe(missing)}`);
     }
 
+    if (html.length > 0) report('WARN', tag, `${html.length} item(s) have HTML in body, first "${html[0]}": websites show the tags as text. Convert it with the server package's htmlToMarkdown(html) (Python html_to_markdown, PHP Jellycube::htmlToMarkdown)`);
     for (const problem of problems.slice(0, 25)) report('ERROR', tag, problem);
     if (problems.length > 25) report('ERROR', tag, `…and ${problems.length - 25} more`);
     if (problems.length === 0) report('OK', tag, `${seen.size} item(s) on ${pages} page(s), all valid${seen.size === 0 ? ' (empty for this tenant: is that expected?)' : ''}`);
