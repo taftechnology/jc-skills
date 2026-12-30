@@ -104,7 +104,7 @@ const p = await jellycube.sites.progress({ tenantRef, siteId });
 | `starting` | The builder is waking up. This can take minutes | "Starting…". `percent` is 0 |
 | `building` | Building. `stages` are `prepare`, `convert`, `check`, `finish` and so on | A bar and the stage labels |
 | `done` | Built: `status: 'active'` | Mount the editor |
-| `failed` | `status: 'failed'` | "This website couldn't be built": offer delete and create again, **with another label**: deleting holds the old one for 12 months, also after a failed build. |
+| `failed` | `status: 'failed'` | "This website couldn't be built": offer delete and create again. The label is free at once. Use a new `Idempotency-Key`, and the same `siteRef` only after `site.deleted.v1` |
 
 `percent` stays at 99 or below until the build finishes. A typical build takes 1 to 3 minutes,
 longer when builds are queued. The build runs on Jellycube's servers, so closing the page
@@ -125,7 +125,7 @@ automatically. `sites.get` answers `live` and `publishedAt`. Show "Not published
 | `sites.suspend({ tenantRef, siteId })` | The live site shows a host-branded "unavailable" page (503). Previews, share links, the editor canvas, images and the content API are refused. Only lifecycle calls work |
 | `sites.resume({ tenantRef, siteId })` | Back to `active`, served as before |
 | `sites.changeAddress({ tenantRef, siteId, label })` | The new address works at once. The old one redirects permanently (path kept) and is never given to another site. Previews move with it |
-| `sites.delete({ tenantRef, siteId })` | `deleted` at once: the address answers 404, and data and images are erased in the background. **The old label stays reserved for 12 months**, so check `checkAddress` before reusing it. Works on failed sites too |
+| `sites.delete({ tenantRef, siteId })` | `deleted` at once: the address answers 404, and data and images are erased in the background. If the site was ever published, **its label stays reserved for 12 months** (nobody can take over an address people know). If it never went live, the label is free again at once. `checkAddress` tells. Works on failed sites too |
 
 - If the host itself is suspended by Jellycube, signed calls and new editor sessions answer
   `403 host_suspended`, but live sites keep serving.

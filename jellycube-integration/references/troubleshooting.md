@@ -56,7 +56,7 @@ in one run.
 | The site is `active`, but its address answers `404` | It was never published | Press Publish in the editor (`full` access). Show "not published yet" from `live` |
 | `percent` stays 0 for minutes | `phase` is `queued` or `starting`: the builder is waking up, or other builds are ahead | Show the phase, poll less often (every 10 seconds after the first minute), and don't time out early |
 | The build fails (`status: 'failed'`) | The template doesn't import: no lockfile, server output, middleware, Astro too old, and so on | Run the `jellycube-template` skill's checker on the template. With `templates.upload`, read `failedRoutes` and `error` before creating sites |
-| `409 address_taken` for a label that was just deleted | Deleted sites, also ones whose build failed, hold their address for 12 months | Use `checkAddress` and its `suggestions`, or a new label |
+| `409 address_taken` for a label that was just deleted | The site had been published, so its address is held for 12 months. An address that never went live is free at once | Use `checkAddress` and its `suggestions`, or a new label |
 | `409 idempotency_conflict` | The same `idempotencyKey` was reused with a different label, `siteRef` or template (common after a delete and re-create) | Make the key from community **and** label, and a fresh one per new attempt |
 | `404 site_not_found` for a stored `siteId` | The site was deleted elsewhere, or a delete's answer was lost | Clear the stored website and offer "create" again |
 | `403 site_limit_reached` | The host app's site limit (25 to start) | Delete unused sites, or ask Jellycube to raise it |
