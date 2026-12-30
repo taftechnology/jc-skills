@@ -86,13 +86,22 @@ with `Jellycube-Tenant` set and `Jellycube-Site` empty. JSON bodies use
 | `POST /sites` + `Idempotency-Key` header | `{ siteRef, label, templateId }` | `202 { siteId, status: 'creating', address }` |
 | `POST /sites?siteRef=…&label=…&templateName=…` + `Idempotency-Key` | zip bytes, `application/zip` | as above |
 | `GET /sites/check-address?label=…` | — | `{ available, code?, suggestions? }` |
-| `GET /sites/{siteId}` | — | `{ siteId, siteRef, status, address, createdAt, live, publishedAt }` |
+| `GET /sites/{siteId}` | — | `{ siteId, siteRef, status, address, createdAt, live, publishedAt, ownDomain }` (times in milliseconds since 1970) |
 | `GET /sites/{siteId}/progress` | — | `{ siteId, status, phase, percent, stage, stages, live }` |
 | `POST /sites/{siteId}/suspend`, `/resume` | — | `{ status: 'suspended' }` / `{ status: 'active' }` |
 | `PUT /sites/{siteId}/address` | `{ label }` | `{ address }` |
 | `DELETE /sites/{siteId}` | — | `202 { status: 'deleted' }` |
 | `PUT /sites/{siteId}/preview-password` | `{ password }` (string ≥8, or `null`) | `204` |
 | `GET`, `POST`, `DELETE /sites/{siteId}/preview-link` | — | `{ url, createdAt, passwordProtected }`, or `204` for `DELETE` |
+| `PUT /sites/{siteId}/domain` | `{ domain }` | `{ domain, status, records, problem, checkedAt, verifiedAt }` |
+| `GET`, `DELETE /sites/{siteId}/domain` | — | The same; `204` for `DELETE` |
+| `GET`, `POST /sites/{siteId}/forms` | `POST`: the entry | `{ entries }`; `201` and the entry |
+| `GET`, `PATCH`, `DELETE /sites/{siteId}/forms/{entryId}` | `PATCH`: the changes | The entry; `{ deleted: true }` |
+| `POST /sites/{siteId}/forms/{entryId}/secret` | — | `{ webhookSecret }` |
+| `GET /sites/{siteId}/forms/{entryId}/fields` | — | `{ fields, warnings?, pages?, reason? }` |
+| `GET /sites/{siteId}/submissions?entry=…&unread=true&cursor=…` | — | `{ submissions, nextCursor }` |
+| `GET`, `PATCH`, `DELETE /sites/{siteId}/submissions/{submissionId}` | `PATCH`: `{ read }` | The message; `{ read }`; `{ deleted: true }` |
+| `POST /sites/{siteId}/files/{fileId}/link` | — | `{ url, expiresAt }` |
 | `GET /domain` (`PUT` and `DELETE` answer `405`: the domain is set in Jellycube) | — | `{ domain, status, setBy, records, problem, checkedAt, verifiedAt }` |
 | `POST /notifications` | `{ type: 'website.source.changed.v1', source, ids, contentVersion }` | `202 { accepted: true, duplicate }` |
 
@@ -182,13 +191,15 @@ Errors are RFC 9457 problem details (`application/problem+json`):
 | `role_not_allowed` | 403 | The role isn't in the role table |
 | `host_suspended` | 403 | Jellycube suspended the host app |
 | `site_limit_reached` | 403 | The host app's site limit |
-| `site_not_found` | 404 | No such site for this host and tenant |
+| `site_not_found` | 404 | No such site for this host and tenant. Also a form entry or message that isn't there |
 | `address_taken` | 409 | The label (or domain) is used or held |
 | `idempotency_conflict` | 409 | Same `Idempotency-Key`, different input |
 | `domain_limit_reached` | 409 | The integration already has a domain (set in Jellycube) |
 | `address_invalid`, `address_reserved` | 422 | Label shape, or a reserved name |
 | `site_unavailable` | 423 | The site is suspended or busy for that action |
 | `rate_limited` | 429 | Wait for `Retry-After` |
+| `network_error`, `unexpected_response` | 0, or the answer's own | (package) Jellycube couldn't be reached; or a proxy answered something that isn't Jellycube's JSON |
+| `item_skipped`, `body_ignored`, `collection_refused` | 0 | (package, only to `onError`) Data Jellycube will drop (`host-data.md`, "When something is wrong") |
 | `sdk_not_configured` | 503 | That Jellycube environment has the integration (or a domain for the host) turned off |
 | `host_error` | 500 | (host's handler) a callback threw, or returned data breaking the contract |
 | `not_found` | 404 | (host's handler) route or option not offered |

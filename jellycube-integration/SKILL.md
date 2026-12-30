@@ -1,6 +1,6 @@
 ---
 name: jellycube-integration
-description: Build, extend or debug a host app's integration with Jellycube (the Jellycube Host SDK), so the app's own users create, edit and publish Jellycube websites inside it. Covers registering a host app, the server package (@jellycube/server, Python jellycube-host, PHP jellycube/host) and its /jellycube handler, built-in or own-provider sign-in, the embedded editor (@jellycube/client), roles, site creation from templates, build progress, publishing, suspend/resume/rename/delete, webhooks, host collections, freshness notifications, Edit-in-host links, host islands, theme, preview links and passwords, the host's own content domain, the cookie notice, and implementing the signed protocol (JC-SIG-v1) by hand in any other language. Use whenever someone works on a Jellycube integration or hits a Jellycube SDK error.
+description: Build, extend or debug a host app's integration with Jellycube (the Jellycube Host SDK), so the app's own users create, edit and publish Jellycube websites inside it. Covers registering a host app, the server package (@jellycube/server, Python jellycube-host, PHP jellycube/host) and its /jellycube handler, built-in or own-provider sign-in, the embedded editor (@jellycube/client), roles, site creation from templates, build progress, publishing, suspend/resume/rename/delete, webhooks, host collections, freshness notifications, Edit-in-host links, host islands, theme, preview links and passwords, the host's own content domain, a site's own domain, website forms and their messages, the cookie notice, and implementing the signed protocol (JC-SIG-v1) by hand in any other language. Use whenever someone works on a Jellycube integration or hits a Jellycube SDK error.
 license: MIT
 ---
 
@@ -52,7 +52,7 @@ Do the steps in this order. Each one is testable on its own. Skip any the user d
 | 7 | Show the editor with `mountJellycubeEditor` on an admin page | `editor.md` |
 | 8 | Lifecycle buttons and webhooks: suspend, resume, rename, delete, `onEvent` | `sites.md` |
 | 9 | Host data: `collections`, then `notifySourceChanged` after each save, plus edit links | `host-data.md` |
-| 10 | Optional: `islands`, `theme`, preview links and password, own domain (added in Jellycube; the host reads it with `domain.get`) | `host-data.md`, `sites.md` |
+| 10 | Optional: `islands`, `theme`, preview links and password, the integration's domain (added in Jellycube; the host reads it with `domain.get`), one site's own domain (`sites.setDomain`), forms and their inbox | `host-data.md`, `sites.md`, `forms.md` |
 | 11 | Run the checker with every option, then the manual test plan | `verify.md` |
 
 **When something fails, read `references/troubleshooting.md` first.** It lists the real
@@ -82,6 +82,9 @@ const editor = mountJellycubeEditor({ element, editorOrigin, hostId, siteId });
 Python, PHP, other runtimes and other languages: `references/server.md` and
 `references/protocol.md`.
 
+**Never work around the package.** Everything a host needs is in these files and the package's own README.
+If something seems to need knowledge of Jellycube's insides, it's a gap: tell the user and ask Jellycube.
+
 ## Files
 
 - `references/setup.md`: packages and versions, registering a host app, env vars, the editor
@@ -94,6 +97,8 @@ Python, PHP, other runtimes and other languages: `references/server.md` and
   addresses, webhooks, preview links, own domain, cookie notice, take-downs.
 - `references/host-data.md`: host collections, freshness notifications, Edit-in-host links,
   islands, theme.
+- `references/forms.md`: forms on host sites, who gets the messages, the inbox calls, the form
+  webhook and how to check it.
 - `references/protocol.md`: the wire protocol for any language: JC-SIG-v1, ID tokens, every
   endpoint in both directions, problem codes, embed messages. Test vectors:
   `references/test-vectors.json`.

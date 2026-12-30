@@ -126,13 +126,16 @@ function selfTest() {
 const FONTS = ['Inter', 'Roboto', 'Open Sans', 'Lato', 'Source Sans 3', 'Nunito', 'system-ui'];
 const COLOR_KEYS = ['primary', 'primaryForeground', 'background', 'foreground', 'muted', 'border'];
 const FIELD_TYPES = ['text', 'longText', 'number', 'boolean', 'date', 'url', 'email', 'image', 'choice', 'tags'];
-const RESERVED_FIELDS = ['slug', 'body', 'id', 'status', 'version', 'createdAt', 'updatedAt', 'publishedAt'];
+const RESERVED_FIELDS = ['slug', 'body', 'id', 'status', 'version', 'createdat', 'updatedat', 'publishedat'];
 const KEY = /^[A-Za-z0-9._-]{1,128}$/;
 const COLLECTION_NAME = /^[a-z][a-z0-9-]{0,47}$/;
 const FIELD_NAME = /^[A-Za-z][A-Za-z0-9_]{0,47}$/;
 const SLUG = /^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$/;
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
-const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+const DATE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+const CONTROL = /[\u0000-\u001f\u007f]/;
+const CONTROL_LONG = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+// How long Jellycube waits for each route.
+const waitMs = (pathname) => (pathname.endsWith('/islands') && !pathname.includes('/collections/') ? 3000 : 8000);
 const TAG = /^[a-z][a-z0-9-]{1,40}$/;
 const MAX_PAGES = 20;
 const MAX_PAGE_BYTES = 4 * 1024 * 1024;
@@ -188,7 +191,7 @@ function loadEnvFile(path) {
 async function checkDiscovery(base) {
   const discovery = await call(`${base}/.well-known/openid-configuration`);
   if (discovery.status === 404) {
-    report('INFO', 'discovery', '404: the handler uses an own sign-in provider (getIdToken), or nothing is mounted here (see the signature checks below)');
+    report('INFO', 'discovery', '404: the handler uses an own sign-in provider (getIdToken), signs nobody in (signIn: false), or nothing is mounted here (see the signature checks below)');
     return;
   }
   if (discovery.status !== 200 || discovery.json === null) {
@@ -223,9 +226,14 @@ async function checkDiscovery(base) {
 async function checkTokenRoute(base, adminOrigin) {
   const url = `${base}/token`;
   const anonymous = await call(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ siteId: 'run_0000000000000000' }) });
+  if (anonymous.status === 404 && codeOf(anonymous) === 'not_found') {
+    report('INFO', 'token', 'not offered (signIn: false). The embedded editor needs a handler with getUser or getIdToken');
+    return;
+  }
   if (anonymous.status === 401) report('OK', 'token', 'answers 401 without a signed-in user');
   else if (anonymous.status === 200) report('ERROR', 'token', 'issued a token with no session: getUser must return null when nobody is signed in');
   else if (anonymous.status === 400 || anonymous.status === 415) report('ERROR', 'token', `${describe(anonymous)}: a body parser probably runs before the handler (mount /jellycube first)`);
+  else if (anonymous.status === 500) report('ERROR', 'token', '500: getUser threw, or a body parser ran before the handler (mount /jellycube first). The host log says which');
   else report('ERROR', 'token', `expected 401, got ${describe(anonymous)}`);
 
   const foreign = 'https://not-your-admin.example';
@@ -254,11 +262,18 @@ async function checkUnsigned(base) {
   if (hook.status === 401) report('OK', 'webhooks', 'unsigned webhook refused');
   else if (hook.status === 404) report('WARN', 'webhooks', 'not handled (404): pass onEvent to keep the host in step with site changes');
   else if (hook.status >= 200 && hook.status < 300) report('ERROR', 'webhooks', `an UNSIGNED webhook was accepted (${hook.status})`);
+  else if (hook.status === 500) report('ERROR', 'webhooks', 'unsigned webhook answers 500: a body parser probably ran before the handler (mount /jellycube first)');
   else report('ERROR', 'webhooks', `unsigned webhook: expected 401, got ${describe(hook)}`);
 }
 
 async function signedGet(keys, url, tenantRef, siteRef) {
-  return call(url, { headers: signedHeaders(keys, { method: 'GET', url, tenantRef, siteRef }) });
+  const started = Date.now();
+  const answer = await call(url, { headers: signedHeaders(keys, { method: 'GET', url, tenantRef, siteRef }) });
+  const took = Date.now() - started;
+  const { pathname } = new URL(url);
+  const limit = waitMs(pathname);
+  if (took > limit / 2) report(took > limit ? 'ERROR' : 'WARN', 'speed', `${pathname} took ${(took / 1000).toFixed(1)} s: Jellycube gives up after ${limit / 1000} s. Return smaller pages, or make the query faster`);
+  return answer;
 }
 
 async function checkSignatureRules(keys, base, tenantRef, siteRef) {
@@ -299,10 +314,10 @@ async function checkSignatureRules(keys, base, tenantRef, siteRef) {
   report(stale.status === 401 && codeOf(stale) === 'timestamp_out_of_range' ? 'OK' : 'ERROR', 'signature', `hour-old timestamp → ${describe(stale)} (expected 401 timestamp_out_of_range)`);
 }
 
-async function checkTheme(keys, base, tenantRef, siteRef) {
+async function checkTheme(keys, base, tenantRef, siteRef, adminOrigin) {
   const answer = await signedGet(keys, `${base}/theme`, tenantRef, siteRef);
   if (answer.status === 404) return report('INFO', 'theme', 'not offered, or null for this tenant (Jellycube uses its neutral look)');
-  if (answer.status === 500) return report('ERROR', 'theme', 'the package refused the theme it was given (500 host_error). Read onError on the host: it names the field. Common: logoUrl left out (use null), or not https: on the public URL origin');
+  if (answer.status === 500) return report('ERROR', 'theme', 'the package refused the theme it was given (500 host_error). Read onError on the host: it names the field. Common: logoUrl is not https:, or not on the origin of the public URL (use null for no logo)');
   if (answer.status !== 200 || answer.json === null) return report('ERROR', 'theme', `expected 200, got ${describe(answer)}`);
   const theme = answer.json;
   const colors = theme.tokens?.colors ?? {};
@@ -311,7 +326,7 @@ async function checkTheme(keys, base, tenantRef, siteRef) {
   }
   if (!FONTS.includes(theme.tokens?.fontFamily)) report('ERROR', 'theme', `fontFamily must be one of ${FONTS.join(', ')}`);
   if (typeof theme.tokens?.radius !== 'string' || !/^\d+(\.\d+)?rem$/.test(theme.tokens.radius)) report('WARN', 'theme', `radius should look like 0.5rem (got ${JSON.stringify(theme.tokens?.radius)})`);
-  if (theme.logoUrl !== null) {
+  if (theme.logoUrl !== null && theme.logoUrl !== undefined) {
     let logo = null;
     try {
       logo = new URL(theme.logoUrl);
@@ -320,23 +335,48 @@ async function checkTheme(keys, base, tenantRef, siteRef) {
     }
     if (logo === null || logo.protocol !== 'https:' || theme.logoUrl.length > 512) report('ERROR', 'theme', 'logoUrl must be null or an https: address (at most 512 characters)');
     else if (logo.origin !== new URL(base).origin) report('WARN', 'theme', `logoUrl is on ${logo.origin}, not the public URL's origin: allowed only if that origin is in browserOrigins`);
+    if (logo !== null && adminOrigin && logo.origin !== adminOrigin) report('WARN', 'theme', `logoUrl is on ${logo.origin}: Jellycube shows the logo only from an admin origin in the Integration settings. Serve it from one, or register that origin too`);
   }
   if (typeof theme.productName !== 'string' || theme.productName.length < 1 || theme.productName.length > 60) report('ERROR', 'theme', 'productName must be 1 to 60 characters');
   report('OK', 'theme', `served${theme.editor?.useHostTheme === true ? ', editor themed' : ''}`);
 }
 
+/** The origin of an address, or null. */
+function originOf(address) {
+  return webUrl(typeof address === 'string' ? address.replace('{slug}', 'x') : '')?.origin ?? null;
+}
+
+function canParse(address) {
+  try {
+    return new URL(address).hostname !== '';
+  } catch {
+    return false;
+  }
+}
+
+const isLabel = (value) => value === undefined || value === null || (typeof value === 'string' && value.trim().length <= 80 && !CONTROL.test(value.trim()));
+
+/** What's wrong with one value, by the rules Jellycube applies when it reads the item; null when it's fine. */
 function checkValue(field, value) {
+  const text = typeof value === 'string' ? value.trim() : '';
   switch (field.type) {
-    case 'text': return typeof value === 'string' && value.length <= 2000 ? null : 'text, at most 2,000 characters';
-    case 'longText': return typeof value === 'string' && value.length <= 100000 ? null : 'text, at most 100,000 characters';
-    case 'number': return typeof value === 'number' && Number.isFinite(value) ? null : 'a number';
-    case 'boolean': return typeof value === 'boolean' ? null : 'true or false';
-    case 'date': return typeof value === 'string' && DATE.test(value) ? null : 'a date as YYYY-MM-DD';
-    case 'url': return typeof value === 'string' && /^https?:\/\//i.test(value) && value.length <= 2048 ? null : 'a full https:// address';
-    case 'email': return typeof value === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) ? null : 'an email address';
-    case 'image': return typeof value === 'string' && value.trim() !== '' && value.length <= 2048 ? null : 'an image address or path';
-    case 'choice': return Array.isArray(field.options) && field.options.includes(value) ? null : `one of ${JSON.stringify(field.options)}`;
-    case 'tags': return Array.isArray(value) && value.length <= 100 && value.every((tag) => typeof tag === 'string') ? null : 'an array of at most 100 strings';
+    case 'text': return typeof value === 'string' && value.length <= 2000 && !CONTROL.test(value) ? null : 'text on one line, at most 2,000 characters (use longText for several lines)';
+    case 'longText': return typeof value === 'string' && value.length <= 100000 && !CONTROL_LONG.test(value) ? null : 'text, at most 100,000 characters';
+    case 'number': return typeof value === 'number' || (text !== '' && Number.isFinite(Number(text))) ? null : 'a number';
+    case 'boolean': return typeof value === 'boolean' || value === 'true' || value === 'false' ? null : 'true or false (or left out)';
+    case 'date': {
+      const match = DATE.exec(text);
+      const day = match === null ? null : new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+      return day !== null && day.getUTCMonth() === Number(match[2]) - 1 && day.getUTCDate() === Number(match[3]) ? null : 'a date that exists, as YYYY-MM-DD';
+    }
+    case 'url': return /^https?:\/\//i.test(text) && canParse(text) && text.length <= 2048 ? null : 'a full https:// address';
+    case 'email': return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(text) && text.length <= 254 ? null : 'an email address';
+    case 'image': return text !== '' && text.length <= 2048 && !CONTROL.test(text) && (/^(?:\/|\.\/|\.\.\/|[\w.-]+\/)/.test(text) || (/^https?:/i.test(text) && canParse(text))) ? null : 'an https:// image address or a path';
+    case 'choice': return typeof value === 'string' && Array.isArray(field.options) && field.options.some((option) => String(option).trim() === value) ? null : `one of ${JSON.stringify(field.options)}`;
+    case 'tags': {
+      const tags = typeof value === 'string' ? value.split(',') : value;
+      return Array.isArray(tags) && tags.length <= 100 && tags.every((tag) => typeof tag === 'string' && tag.trim().length <= 100 && !CONTROL.test(tag.trim())) ? null : 'at most 100 tags, each one line of at most 100 characters';
+    }
     default: return null;
   }
 }
@@ -349,23 +389,21 @@ function checkItem(where, collection, item, problems) {
   const fields = item.fields ?? {};
   for (const field of collection.fields) {
     const value = fields[field.name];
-    if (value === undefined || value === null) {
-      if (field.required) problems.push(`${where} "${item.slug}": required field ${field.name} is missing`);
-      continue;
-    }
-    if (value === '' && field.type !== 'text' && field.type !== 'longText') {
-      problems.push(`${where} "${item.slug}": ${field.name} is "" — leave optional ${field.type} fields out instead`);
+    // An empty text, blank or empty list counts as left out, except for a boolean.
+    const empty = value === undefined || value === null || (field.type !== 'boolean' && ((typeof value === 'string' && value.trim() === '') || (Array.isArray(value) && value.length === 0)));
+    if (empty) {
+      if (field.required) problems.push(`${where} "${item.slug}": required field ${field.name} is missing or empty, so Jellycube skips the item`);
       continue;
     }
     const wrong = checkValue(field, value);
     if (wrong !== null) problems.push(`${where} "${item.slug}": ${field.name} must be ${wrong} (got ${JSON.stringify(value).slice(0, 60)})`);
   }
   for (const name of Object.keys(fields)) {
-    if (!collection.fields.some((field) => field.name === name)) problems.push(`${where} "${item.slug}": field ${name} is not declared`);
+    if (!collection.fields.some((field) => field.name === name)) problems.push(`${where} "${item.slug}": field ${name} is not declared in fields, so Jellycube skips the item`);
   }
   if (collection.hasBody && item.body !== undefined && item.body !== null && (typeof item.body !== 'string' || item.body.length > 100000)) problems.push(`${where} "${item.slug}": body must be Markdown text, at most 100,000 characters`);
   for (const key of ['updatedAt', 'publishedAt']) {
-    if (item[key] !== undefined && item[key] !== null && !(typeof item[key] === 'string' && ISO.test(item[key]))) problems.push(`${where} "${item.slug}": ${key} must be an ISO date-time like 2026-10-01T09:00:00Z`);
+    if (item[key] !== undefined && item[key] !== null && !(typeof item[key] === 'string' && DATE.test(item[key].trim()))) problems.push(`${where} "${item.slug}": ${key} must be an ISO date-time like 2026-10-01T09:00:00Z`);
   }
 }
 
@@ -384,7 +422,7 @@ function looksLikeHtml(body) {
   });
 }
 
-async function checkCollections(keys, base, tenantRef, siteRef) {
+async function checkCollections(keys, base, tenantRef, siteRef, adminOrigin) {
   const answer = await signedGet(keys, `${base}/collections`, tenantRef, siteRef);
   if (answer.status === 404) return report('INFO', 'collections', 'not offered');
   if (answer.status !== 200 || !Array.isArray(answer.json?.items)) return report('ERROR', 'collections', `expected 200 { items }, got ${describe(answer)}`);
@@ -401,11 +439,23 @@ async function checkCollections(keys, base, tenantRef, siteRef) {
       report('ERROR', tag, 'needs 1 to 50 fields');
       continue;
     }
+    if (!isLabel(collection.label)) report('ERROR', tag, 'label must be one line of at most 80 characters');
+    const names = new Set();
     for (const field of collection.fields) {
+      const lower = String(field.name ?? '').toLowerCase();
       if (!FIELD_NAME.test(field.name ?? '')) report('ERROR', tag, `field name ${JSON.stringify(field.name)} must be a letter, then letters, digits or underscores`);
-      if (RESERVED_FIELDS.includes(field.name)) report('ERROR', tag, `field name ${field.name} is reserved`);
+      if (RESERVED_FIELDS.includes(lower)) report('ERROR', tag, `field name ${field.name} is reserved (in any capitals)`);
+      if (names.has(lower)) report('ERROR', tag, `two fields are named ${field.name} (capitals don't count)`);
+      names.add(lower);
       if (!FIELD_TYPES.includes(field.type)) report('ERROR', tag, `field ${field.name}: type ${JSON.stringify(field.type)} is not one of ${FIELD_TYPES.join(', ')}`);
-      if (field.type === 'choice' && (!Array.isArray(field.options) || field.options.length === 0)) report('ERROR', tag, `choice field ${field.name} needs options`);
+      if (!isLabel(field.label)) report('ERROR', tag, `field ${field.name}: label must be one line of at most 80 characters`);
+      const options = Array.isArray(field.options) ? field.options.map((option) => (typeof option === 'string' ? option.trim() : '')) : [];
+      if (field.type === 'choice' && (options.length < 1 || options.length > 50 || new Set(options).size !== options.length || options.some((option) => option === '' || option.length > 100 || CONTROL.test(option)))) report('ERROR', tag, `choice field ${field.name} needs 1 to 50 different options, each one line of at most 100 characters`);
+      if (field.type !== 'choice' && options.length > 0) report('ERROR', tag, `field ${field.name}: only choice fields take options`);
+    }
+    for (const key of ['editUrlTemplate', 'manageUrl']) {
+      const origin = originOf(collection[key]);
+      if (adminOrigin && origin !== null && origin !== adminOrigin) report('WARN', tag, `${key} is on ${origin}, not ${adminOrigin}: unless that origin is also an admin origin in the Integration settings, Jellycube leaves the whole collection out`);
     }
     for (const key of ['editUrlTemplate']) {
       const value = collection[key];
@@ -430,7 +480,7 @@ async function checkCollections(keys, base, tenantRef, siteRef) {
       pages += 1;
       if (page.status !== 200 || page.json === null) {
         problems.push(page.status === 500
-          ? `page ${pages}: the package refused the host's own items (500 host_error). Read onError on the host: it names the item and field (often a slug made from a raw ID, or "" in a typed field)`
+          ? `page ${pages}: the package refused the host's own items (500 host_error). Read onError on the host: it names the item and field (often a slug made from a raw ID)`
           : `page ${pages}: expected 200, got ${describe(page)}`);
         url = null;
         break;
@@ -537,6 +587,9 @@ async function main() {
     } catch {
       usage();
     }
+    const originArg = option('origin');
+    const adminOrigin = originArg === null ? null : originOf(originArg);
+    if (originArg !== null && adminOrigin === null) usage();
     const tenantRef = option('tenant');
     const siteRef = option('site') ?? '';
     const keys = {
@@ -552,14 +605,14 @@ async function main() {
     } else {
       if (!base.endsWith('/jellycube')) report('WARN', 'base', `${base} doesn't end in /jellycube: pass <public URL>/jellycube unless basePath was changed`);
       await checkDiscovery(base);
-      await checkTokenRoute(base, option('origin'));
+      await checkTokenRoute(base, adminOrigin);
       await checkUnsigned(base);
       if (!haveKeys || tenantRef === null) {
         report('INFO', 'signed', 'set JELLYCUBE_HOST_ID, JELLYCUBE_KEY_ID, JELLYCUBE_KEY_SECRET (or --env-file) and pass --tenant <tenantRef> to check the signed routes');
       } else {
         await checkSignatureRules(keys, base, tenantRef, siteRef);
-        await checkTheme(keys, base, tenantRef, siteRef);
-        await checkCollections(keys, base, tenantRef, siteRef);
+        await checkTheme(keys, base, tenantRef, siteRef, adminOrigin);
+        await checkCollections(keys, base, tenantRef, siteRef, adminOrigin);
         await checkIslands(keys, base, tenantRef, siteRef);
         if (flag('ping')) await ping(keys, tenantRef);
       }

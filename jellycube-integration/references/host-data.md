@@ -50,11 +50,52 @@ signature. Return only items that should be public (published, not drafts, not p
 | Thing | Rule |
 | --- | --- |
 | Key | `^[A-Za-z0-9._-]{1,128}$`. The template binds it as a collection **name**: lowercased, with `.` and `_` turned into `-` (`engagement.events` → `engagement-events`). The name must match `^[a-z][a-z0-9-]{0,47}$`, so start the key with a letter and keep it short |
-| Fields | 1 to 50. Name `^[A-Za-z][A-Za-z0-9_]{0,47}$`. Types: `text` (≤2,000 characters), `longText` (≤100,000), `number`, `boolean`, `date` (**`YYYY-MM-DD`**), `url` (full `https://` address), `email`, `image` (an `https://` address or a path), `choice` (with `options`, values must be one of them), `tags` (array of strings, ≤100). `required: true` means every item must have it. Don't use the reserved names `slug`, `body`, `id`, `status`, `version`, `createdAt`, `updatedAt`, `publishedAt` as field names |
+| Fields | 1 to 50. Name `^[A-Za-z][A-Za-z0-9_]{0,47}$`. Types: `text` (≤2,000 characters), `longText` (≤100,000), `number`, `boolean`, `date` (**`YYYY-MM-DD`**), `url` (full `https://` address), `email`, `image` (an `https://` address or a path), `choice` (with `options`, values must be one of them), `tags` (array of strings, at most 100, each one line of ≤100 characters). `text` is **one line**; use `longText` for several. `email` ≤254 and `url`, `image` ≤2,048 characters. A `choice` has 1 to 50 different options of ≤100 characters. Labels are one line of ≤80. `required: true` means every item must have it. Don't use the reserved names `slug`, `body`, `id`, `status`, `version`, `createdAt`, `updatedAt`, `publishedAt` as field names, in any capitals (`Status` is refused too) |
 | Item | `{ slug, fields, body?, updatedAt?, publishedAt? }`. `slug` matches `^[a-z0-9](?:[a-z0-9-]{0,78}[a-z0-9])?$`: lowercase, digits, hyphens, ≤80. `body` is **Markdown, never HTML**, ≤100,000 characters. Dates are ISO date-times, like `2026-10-01T09:00:00Z` |
-| Optional empty values | Leave the field out (or `undefined`). An empty string fails typed fields such as `date`, `url`, `email`, `image` and `number` |
-| Paging | `list` returns `{ items, next }`. `next` is an opaque cursor string, or `null` on the last page. Jellycube reads at most 20 pages, 4 MB per page and 5,000 items per collection |
-| Errors | An invalid item makes the handler answer `500 host_error`, and `onError` names the field. Jellycube then keeps the last good copy and the editor says the data couldn't refresh |
+| Empty values | `null`, `""`, blank text and an empty list all count as left out. That's fine for an optional field; for a `required` one the item is skipped. A `boolean` must be `true` or `false`, or be left out |
+| Paging | `list` returns `{ items, next }`. `next` is an opaque cursor string, or `null` on the last page. Jellycube reads at most 20 pages, 4 MB per page and 5,000 items per collection, so return 100 to 250 items a page. Order by something that doesn't change while paging (an ID), or items can be missed |
+
+### When something is wrong
+
+| What | What happens | How the host hears |
+| --- | --- | --- |
+| A field value that breaks its rule, a missing or empty required field, a field that isn't declared, the same slug twice | **That item is left out**, the rest show | `onError` gets `item_skipped`, naming the collection, the slug and the field |
+| `body` sent while `hasBody` isn't `true` | The text is ignored | `onError` gets `body_ignored` |
+| A reserved or repeated field name, bad options, a bad key | **The whole collection is left out** | `onError` gets `collection_refused` |
+| A bad slug, a `body` that isn't text or is too long, a date that isn't text | The handler answers `500 host_error` and the last good copy stays | `onError` names the item and field |
+| `editUrl` or `manageUrl` on an origin that isn't an admin origin in the Integration settings | **The whole collection is left out** | Only the checker says so: run it with `--origin` |
+
+### An error is not an empty list
+
+Jellycube believes the answer. **An empty list removes every item from the website, and `null` from
+`get` removes that item.** So when the host can't read its data, or doesn't know the community, it must
+throw:
+
+```ts
+list: async ({ tenantRef, cursor }) => {
+  const community = await db.communities.find(tenantRef);
+  if (!community) throw new Error('unknown community');       // right: the website keeps its last good copy
+  // if (!community) return { items: [], next: null };        // wrong: empties the website
+  return eventsPage(community, cursor);                       // no try/catch that answers an empty list
+},
+```
+
+An empty list is right only when the community really has nothing to show, or its data must disappear
+from the website (it left, or was closed).
+
+### Things there's no field type for
+
+- **A time of day:** `date` holds a day only. Send the time as `text`, already written the way people should
+  read it, in the community's own time zone: `{ date: '2026-10-04', time: '9:30 am' }`. Work out the **day** in
+  that time zone too, or an evening event moves to the next day.
+- **Several photos in one item:** make each photo its own item, in a collection such as `gallery.photos`
+  with a `tags` or `choice` field for the album, or put them in `body` as Markdown images.
+- **"From today on":** a template can't filter by today. Leave past events out of `list`, send `null` for them
+  from `get`, and call `notifySourceChanged` with `ids: []` once a day (the 6-hour refresh catches it too).
+- **A link between two collections:** repeat the needed words in the item.
+
+**Images are loaded by visitors' browsers straight from the host**, so an `image` (and an image in `body`)
+must be a public `https:` address that keeps working: no sign-in, no signed link that expires.
 
 - **Slugs from IDs:** many databases use IDs like `svc_marys_sun` or `42`. Make a stable slug
   (`svc-marys-sun`, `event-42`, or a real URL slug), use the **same** function in `list`, `get`,
@@ -76,9 +117,12 @@ signature. Return only items that should be public (published, not drafts, not p
 
 - **Discovery:** shortly after a site is created, Jellycube fetches `GET /collections` and every
   collection's items. **Keep the host reachable then**: with the host up, a new site has its data
-  within about a minute after `active`. If discovery fails, the next try is 15 minutes later.
+  within about a minute after `active`. If discovery fails, the next try is 15 minutes later, then after longer waits up to 6 hours.
+- **A new collection, or changed fields:** Jellycube reads the list of collections once a day, so an
+  existing website learns about them within a day. A new website reads them at once.
+- **Time limit:** each call must answer within 8 seconds.
 - **Refresh:** on each freshness notification (below), plus a full backstop refresh about every
-  6 hours.
+  6 hours. Up to 20 changed items are fetched at once; more, or `ids: []`, within about a minute.
 - **Failures:** if the host is down, slow or returns bad data, the last good copy stays live and
   the editor shows that the data couldn't refresh. Nothing breaks on the live site.
 - Live pages render the bound data **at request time**, so data changes show without a publish.
@@ -130,8 +174,9 @@ The editor never edits host data. On a block bound to a host collection it offer
 - The link carries only the slug. When two communities can have the same slug, use the community
   whose editor is open: `onEditInHost` runs on that page, so it already knows which one it is.
 - `manageUrl` is the list screen, used when no single item is selected.
-- Both must be `https:` addresses on the host's admin origins (or `http:` on a local name in
-  local development). Otherwise the handler answers `500 host_error` naming the collection.
+- Both must be `https:` addresses (or `http:` on a local name in local development); otherwise the handler
+  answers `500 host_error` naming the collection. And both must be on an **admin origin** from the
+  Integration settings; otherwise Jellycube leaves the whole collection out, and no error is shown.
 - In `onEditInHost`, route inside the admin when `url` is on the admin's own origin, else open
   it in a new tab. Make sure the target screen opens the item, for example `?edit=<slug>`
   opening the edit form.
@@ -224,11 +269,12 @@ jellycube.handler({
 - Colours must be `#rrggbb`. The font must be one of `Inter`, `Roboto`, `Open Sans`, `Lato`,
   `Source Sans 3`, `Nunito` or `system-ui` (no web font is loaded, so it shows only where the
   font is installed). The radius looks like `0.5rem`.
-- **`logoUrl` must always be set**: either `null` (no logo), or an `https:` address on the
-  **public URL's origin** (or an origin in `browserOrigins`), at most 512 characters. Leaving it out,
-  pointing it at a CDN or another domain, or using `http:` (even locally) answers
-  `500 host_error` (`theme.logoUrl is invalid`). Serve the logo from the same origin as the
-  handler, or use `null` while developing locally.
+- **`logoUrl`** is optional: leave it out or use `null` for no logo. Otherwise it's an `https:` address of at
+  most 512 characters on the **public URL's origin** (or an origin in `browserOrigins`); a CDN, another domain
+  or `http:` (even locally) answers `500 host_error` (`theme.logoUrl is invalid`).
+- That origin must also be an **admin origin** in the Integration settings, or the logo simply doesn't show.
+  This catches hosts whose public URL is an API address (`api.example.com`): serve the logo from the admin
+  origin and list it in `browserOrigins`, or add the API address to the admin origins.
 - `productName` is 1 to 60 characters. Anything else answers `500 host_error` naming the field:
   fix the value.
 - Where it's used: status pages (suspended, not found, error), the embed's own screens, and the

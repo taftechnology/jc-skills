@@ -38,27 +38,46 @@ that serves everything under `basePath` (default `/jellycube`):
 - A route whose option isn't given answers `404 not_found`. Any other path answers `404`, so
   the handler can be mounted on a wildcard.
 - Every signed route checks the signature, timestamp, nonce and key, then passes
-  `{ tenantRef, siteRef, request }` from the **verified** headers to the callback. Always
+  `{ tenantRef, siteRef, request, raw? }` from the **verified** headers to the callback. Always
   scope data by that `tenantRef`; never by anything in the query.
 - A callback that throws answers `500 host_error` with no detail, and the error goes to
   `onError` (default `console.error`). A callback that returns data breaking the contract
   answers `500 host_error`, and `onError` gets a `JellycubeError` naming the field. **Read
   `onError` output** when Jellycube reports that it couldn't refresh.
+- `onError` also hears about data Jellycube would drop without telling anyone, while the page is still
+  sent: `item_skipped`, `body_ignored` and `collection_refused` (`host-data.md`, "When something is wrong").
+  Log it from the first day.
 
 Options:
 
 | Option | Purpose |
 | --- | --- |
-| `getUser(request, { siteId })` | Built-in sign-in: who is signed in, for which site (below) |
+| `getUser(request, { siteId, raw })` | Built-in sign-in: who is signed in, for which site (below). `raw` is the framework's own request behind `toNodeHandler` |
 | `getIdToken(request, { siteId })` | Instead of `getUser`, with the host's own OIDC provider |
+| `signIn: false` | Instead of `getUser` or `getIdToken`: nobody signs in through this handler. For a server that only serves data (below) |
 | `onEvent(event)` | Webhooks (`sites.md`, "Webhooks") |
 | `theme({ tenantRef, siteRef, request })` | `host-data.md`, "Theme" |
 | `collections: { [key]: definition }` | `host-data.md`, "Host collections" |
 | `islands({ tenantRef, siteRef, request })` | `host-data.md`, "Islands" |
 | `browserOrigins: string[]` | Extra origins allowed to call `/token` (an admin on another origin than the server) |
 | `nonceStore`, `eventStore` | Shared stores when there's more than one server process (below) |
-| `extraKeys: [{ keyId, keySecret }]` | An old key still accepted during key rotation |
-| `onError(error)` | Where callback failures go |
+| `onError(error)` | Where callback failures and skipped data go |
+
+`extraKeys: [{ keyId, keySecret }]` (an old key still accepted during rotation) is an option of
+`createJellycube()`, not of `handler()`.
+
+### Data first, the editor later
+
+A host that only shares its data yet, or serves it from another server than its sign-in, has nobody to
+sign in:
+
+```ts
+const handler = jellycube.handler({ signIn: false, collections, onError });
+```
+
+Python `sign_in=False`, PHP `signIn: false`. `/token` and the discovery routes then answer `404`, and no
+`JELLYCUBE_SIGNIN_KEY` is needed. The embedded editor needs `getUser` or `getIdToken` at the public URL, so
+add one before step 7.
 
 ## `getUser`
 
@@ -90,6 +109,9 @@ getUser: async (request, { siteId }) => {
   (`iss`, `aud: 'jellycube'`, `sub`, `tenant_ref`, `site_ref`, `role`, `iat`, `exp`). The editor
   asks again before its session runs out, so a role change or removal takes effect at the next
   refresh. Revoking is immediate (below).
+- **Sessions kept by the framework** (`express-session`, Passport, NestJS guards): read them from `raw`,
+  `getUser: async (_request, { siteId, raw }) => { const user = raw.session?.user; … }`, and mount the
+  session middleware **above** `/jellycube` (it doesn't read the body).
 - Python receives a neutral request (`method`, `url`, `headers` with lowercase names, `body`,
   and `raw`, the framework's own request). PHP gets the same, with `$request->raw` when there is
   one.
@@ -98,7 +120,16 @@ getUser: async (request, { siteId }) => {
 
 **Mount `/jellycube` before any body-parsing middleware.** The handler reads the raw body
 itself, both for the token route and to check webhook signatures. If `express.json()`, a
-framework's request parser or CSRF middleware runs first, those calls fail.
+framework's request parser or CSRF middleware runs first, those calls fail. The order in Express:
+
+```ts
+app.use(session({ … }));                                            // 1. fine above: it leaves the body alone
+app.use('/jellycube', jellycube.toNodeHandler(jellycubeHandler));   // 2.
+app.use(express.json());                                            // 3.
+```
+
+If a parser must run first, let it keep the raw bytes, and the package uses them:
+`express.json({ verify: (req, _res, buffer) => { req.rawBody = buffer; } })`.
 
 | Stack | Mount |
 | --- | --- |
@@ -134,6 +165,8 @@ of the host's tenants.
 | `sessions.revoke({ tenantRef, sub })` / `({ tenantRef })` | End one user's editor sessions, or a whole community's, within 30 seconds. Call it when a member is removed or loses access |
 | `templates.list / upload / get / rename / delete` | `sites.md` |
 | `sites.create / get / progress / checkAddress / suspend / resume / changeAddress / delete` | `sites.md` |
+| `sites.setDomain / getDomain / removeDomain` | One site's own domain (`sites.md`) |
+| `forms.*`, `submissions.*` | `forms.md` |
 | `sites.setPreviewPassword / previewLink / createPreviewLink / stopPreviewLink` | `sites.md` |
 | `domain.get` (read only; the domain is set in Jellycube) | `sites.md` |
 | `notifySourceChanged({ tenantRef, source, ids, contentVersion })` | `host-data.md` |
@@ -143,9 +176,12 @@ Python: `jellycube.sites.create(tenant_ref=..., site_ref=..., ...)`. PHP:
 
 ## Errors
 
-- A refused call throws `JellycubeError { status, code, title, detail }`, built from Jellycube's
-  problem answer (`protocol.md`, "Problem codes").
+- A refused call throws `JellycubeError { status, code, title, detail, retryAfter, extra }`, built from
+  Jellycube's problem answer (`protocol.md`, "Problems"). `retryAfter` is in seconds, when Jellycube sent one.
+  `extra` holds everything else in the answer, such as `suggestions` or `errors`. In PHP the code is
+  `$error->problemCode`; in Python `retry_after`.
 - A network failure throws `JellycubeError` with **`status: 0`**, `code: 'network_error'`.
+- Calls time out after 10 seconds, template and zip uploads after 120.
 - Configuration problems throw `JellycubeConfigError { variable }`.
 
 Map them for the host's own API. Don't pass them straight through:
@@ -158,7 +194,7 @@ Map them for the host's own API. Don't pass them straight through:
 | `404 site_not_found` | The site is gone (deleted elsewhere, or a lost delete answer). Clear the stored `siteId` and show "create website" again |
 | `409 address_taken`, `422 address_invalid` / `address_reserved` | Show the message, and the suggestions from `sites.checkAddress` |
 | `409 idempotency_conflict` | The same idempotency key was reused with different input (`sites.md`) |
-| `429 rate_limited` | Retry after the `Retry-After` time |
+| `429 rate_limited` | Wait `error.retryAfter` seconds, then retry |
 
 ## Own sign-in provider
 
@@ -195,15 +231,16 @@ could reach another process. Pass shared stores:
 ```ts
 jellycube.handler({
   getUser,
-  nonceStore: { claim: async (keyId, nonce, ttlSeconds) => redisSetNx(`jc:nonce:${keyId}:${nonce}`, ttlSeconds) },
+  nonceStore: { claim: async (keyId, nonce, ttlSeconds) => (await redis.set(`jc:nonce:${keyId}:${nonce}`, '1', { NX: true, EX: ttlSeconds })) === 'OK' },
   eventStore: {
-    claim: async (id, ttlSeconds) => redisSetNx(`jc:event:${id}`, ttlSeconds),
-    release: async (id) => redisDel(`jc:event:${id}`),
+    claim: async (id, ttlSeconds) => (await redis.set(`jc:event:${id}`, '1', { NX: true, EX: ttlSeconds })) === 'OK',
+    release: async (id) => { await redis.del(`jc:event:${id}`); },
   },
 });
 ```
 
-`claim` returns `true` when the value is new. On serverless platforms (Workers, Lambda), use a
+`claim` returns `true` when the value is new, and must set the value and its expiry **in one step** (as
+above): a separate "set" and "expire" can leave a value that never goes away. On serverless platforms (Workers, Lambda), use a
 shared store such as KV, Redis or a database table with a unique key. PHP on long-running
 servers (Swoole, RoadRunner) can use memory or a shared store instead of files.
 
@@ -212,12 +249,39 @@ servers (Swoole, RoadRunner) can use memory or a shared store instead of files.
 1. In **Workspace Settings > Integration** > **Keys**, choose **Rotate** to create a second key, and copy
    its secret.
 2. Deploy it as `JELLYCUBE_KEY_ID` / `JELLYCUBE_KEY_SECRET`, with the old key in
-   `extraKeys: [{ keyId, keySecret }]`.
+   `createJellycube({ extraKeys: [{ keyId, keySecret }] })`.
 3. Retire the old key in the same Keys section. Retiring takes effect at once and can't be
    undone. Then remove it from `extraKeys`.
 
 **Regenerate now** instead makes a new key and retires every other key in one step. The host
 stops working until it has the new secret, so use it only when a secret has leaked.
+
+## Testing without Jellycube
+
+`jellycube.testRequest(…)` makes a request signed exactly as Jellycube signs its own, so the host's
+own tests can prove its data and its limits without a tunnel, an account or a website:
+
+```ts
+const problems: unknown[] = [];
+const handler = jellycube.handler({ signIn: false, collections, onError: (error) => problems.push(error) });
+
+const answer = await handler(await jellycube.testRequest({ path: '/collections/engagement.events/items', tenantRef: 'comm_1' }));
+expect(answer.status).toBe(200);
+expect(problems).toEqual([]);                          // nothing would be skipped
+expect(await answer.text()).not.toContain('comm_2');   // nothing from another community
+
+const unsigned = await handler(new Request('https://admin.example.com/jellycube/collections'));
+expect(unsigned.status).toBe(401);
+```
+
+- `path` is the part after `/jellycube`, with its query. `siteRef`, `method` and `body` (sent as JSON, for
+  `/webhooks`) are optional.
+- Make the package with made-up values: `createJellycube({ apiUrl: 'https://api.example.test', hostId:
+  'hst_' + '0'.repeat(16), keyId: 'hk_' + '0'.repeat(16), keySecret: 'hks_' + '0'.repeat(64), publicUrl:
+  'https://admin.example.com' })`.
+- Behind Express or another framework, send the same method, URL path, headers and body to the test server.
+- Python: `handler(jellycube.test_request(path=…, tenant_ref=…))`. PHP:
+  `$handler($jellycube->testRequest(path: …, tenantRef: …))`.
 
 ## Security checklist
 

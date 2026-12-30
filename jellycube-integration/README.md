@@ -16,6 +16,7 @@ jellycube-integration/
     sites.md                   templates, sites, progress, publish, lifecycle, webhooks,
                                previews, own domain, cookie notice
     host-data.md               host collections, freshness, Edit-in-host, islands, theme
+    forms.md                   website forms, their messages and webhook
     protocol.md                the wire protocol for any language (JC-SIG-v1, ID tokens, routes)
     test-vectors.json          signing test vectors
     troubleshooting.md         symptom → cause → fix
@@ -55,6 +56,6 @@ against Jellycube. Exit code 1 means there are errors.
 
 ## Keeping it current
 
-The rules describe Jellycube's Host SDK contract v1 and the packages at `1.0.0-alpha.9`
-(November 2026). When the packages or the contract change, update the matching reference and
+The rules describe Jellycube's Host SDK contract v1 and the packages at `1.0.0-alpha.10`
+(December 2026). When the packages or the contract change, update the matching reference and
 the checker.

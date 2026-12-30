@@ -19,7 +19,7 @@ node <skill>/scripts/check-host.mjs --base https://admin.example.com/jellycube -
 | `--tenant` | A real `tenantRef` (community ID) with data, for the signed checks |
 | `--site` | A `siteRef`, if the host's callbacks use it |
 | `--env-file` | Reads `JELLYCUBE_HOST_ID`, `JELLYCUBE_KEY_ID`, `JELLYCUBE_KEY_SECRET` (and `JELLYCUBE_API_URL`). They can also come from the environment. Never pass secrets as arguments |
-| `--origin` | The admin origin, to check the token route's CORS |
+| `--origin` | The admin origin: checks the token route's CORS, and that edit links and the logo are on it |
 | `--ping` | Also calls Jellycube's `/ping` with the keys (needs `JELLYCUBE_API_URL`) |
 | `--json` | Machine-readable output |
 | `--self-test` | Checks the checker's own signing against `references/test-vectors.json` |
@@ -35,7 +35,7 @@ What it checks:
   an unsigned webhook is refused.
 - **Theme:** colours, font, radius, `logoUrl`, product name.
 - **Collections:** key and template binding name, fields, every page (paging, size, the `next`
-  URL), every item (slug, required fields, value types, empty strings, dates), the single-item
+  URL), every item (slug, required fields, value types, dates), how long each answer takes, the single-item
   route, and `404` for an unknown slug.
 - **Islands:** tag, script origin, `connect`/`forms` origins, the script's CORS header, and
   `integrity` against the **served bytes**.
@@ -83,7 +83,9 @@ private window with third-party cookies blocked. Write down the result of each s
     `site.suspended.v1`, `site.resumed.v1`, `site.address_changed.v1` and `site.deleted.v1`.
 15. **Revocation:** remove a member in the host. `sessions.revoke` ends their editor within 30
     seconds.
-16. **Failure:** stop the host's API briefly. The live site keeps showing the last data, and the
+16. **Forms**, if the template has one: send it on the live site; the message shows in the host's inbox, and
+    a confirmed recipient gets it.
+17. **Failure:** stop the host's API briefly. The live site keeps showing the last data, and the
     editor says the data couldn't refresh. The host's own pages show a friendly error, not a
     crash.
 
@@ -108,5 +110,8 @@ private window with third-party cookies blocked. Write down the result of each s
       logged by `code`.
 - [ ] `sessions.revoke` runs when access is removed.
 - [ ] Webhooks are handled, and a WAF allows `POST /jellycube/webhooks`.
+- [ ] `onError` is logged and someone looks at it; no `item_skipped` for real data.
+- [ ] Data errors and unknown communities throw, never answer an empty list.
+- [ ] Tests use `testRequest` to prove one community never gets another's data.
 - [ ] The site limit is enough for launch (ask Jellycube to raise it beforehand).
 - [ ] The manual test plan passed on staging.

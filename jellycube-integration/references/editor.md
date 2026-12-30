@@ -31,7 +31,7 @@ then call `window.JellycubeClient.mountJellycubeEditor({ … })`.
 | `onPublished({ siteId })` | no | A publish finished. Refresh the host's own website status (`sites.get` → `live`, `publishedAt`) |
 | `onEditInHost({ collection, slug, url })` | no | The user chose "Edit in <your product>" on a host-data block. Open `url`: route inside the SPA when it's on the admin's own origin, else open a new tab. The editor never navigates itself |
 | `onClose()` | no | The user closed the editor |
-| `onError({ code })` | no | `network_error`, `unexpected_response`, the token route's problem code (for example `not_signed_in`), or a frame failure such as `site_build_failed` |
+| `onError({ code })` | no | Always pass it, or a failed sign-in shows only an empty editor. `network_error`, `unexpected_response`, `not_signed_in` (also when `getIdToken` returns `null`), `token_failed` (`getIdToken` or `getHeaders` threw), another code from the token route, or a frame failure such as `site_build_failed` |
 | `colorMode` | no | `'light'`, `'dark'` or `'system'` (default: follows the device). The embedded editor has no light/dark toggle of its own. A light-only admin should pass `'light'` |
 
 The handle has `navigate(route)`, `setColorMode(mode)`, `setTheme(theme)` and `destroy()`.
@@ -80,6 +80,7 @@ render. StrictMode's double mount is fine because `destroy()` cleans up. Vue: `o
 
 ## Where it may be framed
 
+- If the admin page sends its own Content-Security-Policy, it needs `frame-src https://api.jellycube.app`.
 - Jellycube serves the embed with `frame-ancestors` set to the host's **admin origins**
   (Integration settings), plus Jellycube's own dashboard, which opens host sites too. A page on any other origin gets a blank or refused frame.
 - `frame-ancestors` applies to **every ancestor**. If the admin page is itself inside another
@@ -115,8 +116,8 @@ once. Offer delete and create again.
   for the host. Collections synced from a third-party URL work.
 - **Restore:** full-access users can put an earlier published version back into the editor,
   then publish it.
-- **Custom domains per site** (for example `www.stmarys.org`) aren't available in the embed in
-  v1. A host's own content domain is separate (`sites.md`).
+- **A site's own domain** (for example `www.stmarys.org`) isn't managed inside the embed: the host adds it
+  from its own screens with `sites.setDomain` (`sites.md`, "A site's own domain").
 - No Jellycube name or logo appears in the embed. The host's theme can recolour it
   (`host-data.md`, "Theme").
 

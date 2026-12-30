@@ -14,7 +14,7 @@ There are two ways to use a template. Let the user choose:
 | Call | `templates.upload({ tenantRef, name, description, archive })` → `{ templateId, status: 'checking', warnings? }`; then `sites.create({ …, templateId })` | `sites.create({ …, archive, templateName })` |
 | Checked | Yes: Jellycube test-imports it. Poll `templates.get({ tenantRef, templateId })` until `ready` or `failed` (`failedRoutes`, `error`) | No trial run: a bad template shows up as a failed site |
 | Kept by | Jellycube, in one library shared with Jellycube's **Templates** page (`templates.list` lists the **ready** ones; `include: 'all'` every one with its status; `templates.rename` and `templates.delete` change it) | The host. Jellycube keeps only each site's own copy |
-| Limits | 64 MB, 20,000 files, 20 templates per host, one upload `checking` at a time (`409`) | 64 MB per zip |
+| Limits | 64 MB, 20,000 files, 20 templates per host, name up to 80 characters, description up to 300, one upload `checking` at a time (`409`) | 64 MB per zip, `templateName` up to 120 characters |
 
 - `archive` is the zip's **bytes**: `Uint8Array` in JavaScript, `bytes` in Python, a binary
   string in PHP. Zipping is the host's job. Zip the project folder, with `package.json` and the
@@ -34,6 +34,7 @@ There are two ways to use a template. Let the user choose:
   the host uploads again (new `templateId`) or sends the new zip. **Existing sites never change**:
   each site keeps its own copy from the moment it was created. Hosts that ship a template with
   their code should upload again when its content hash changes.
+- A zip Jellycube can't accept answers `422`; `error.extra.file` and `error.extra.check` say which file and why.
 - The trial import usually takes under a minute, and longer when builds are queued.
 
 ## Create a site
@@ -64,9 +65,13 @@ const { siteId, status, address } = await jellycube.sites.create({
 - **Idempotency:** pass a key that stays stable across retries and restarts (for example
   community + label). The same key with the same input replays the first answer, so a lost
   answer never creates two sites. The same key with **different** input (another label,
-  `siteRef`, template or zip) is `409 idempotency_conflict`. Only successful creates are
+  `siteRef`, template or zip) is `409 idempotency_conflict`. A key is remembered for **24 hours**, also when
+  the site was deleted in the meantime: use a **new key** to create again after a delete. `429` means
+  the same create is still running: wait `error.retryAfter` seconds. Only successful creates are
   remembered, so a refused create can be retried with the same key. Without a key, the package
   uses a random one, but only for its own single retry.
+- **One `siteRef` is one site.** Using it again while its site exists (also a failed one) answers
+  `400 bad_request`. It's free again once the deleted site is erased (`site.deleted.v1`).
 - `403 site_limit_reached`: the host app's site limit (25 to start). Deleted sites don't count.
 
 ### Address labels
@@ -99,7 +104,7 @@ const p = await jellycube.sites.progress({ tenantRef, siteId });
 | `starting` | The builder is waking up. This can take minutes | "Starting…". `percent` is 0 |
 | `building` | Building. `stages` are `prepare`, `convert`, `check`, `finish` and so on | A bar and the stage labels |
 | `done` | Built: `status: 'active'` | Mount the editor |
-| `failed` | `status: 'failed'` | "This website couldn't be built": offer delete and create again |
+| `failed` | `status: 'failed'` | "This website couldn't be built": offer delete and create again, **with another label**: deleting holds the old one for 12 months, also after a failed build. |
 
 `percent` stays at 99 or below until the build finishes. A typical build takes 1 to 3 minutes,
 longer when builds are queued. The build runs on Jellycube's servers, so closing the page
@@ -131,7 +136,7 @@ automatically. `sites.get` answers `live` and `publishedAt`. Show "Not published
 ## Webhooks
 
 Mount the handler with `onEvent`. Jellycube sends signed `POST <public URL>/jellycube/webhooks`
-and retries with back-off for 24 hours. The package checks the signature, drops duplicate event
+and retries after 1, 5, 30, 120 and 360 minutes, then every 6 hours, for 24 hours. The package checks the signature, drops duplicate event
 IDs and calls `onEvent(event)` once per event:
 
 ```ts
@@ -140,16 +145,19 @@ IDs and calls `onEvent(event)` once per event:
 
 | `type` | `data` |
 | --- | --- |
-| `site.created.v1` | — |
+| `site.created.v1` | — (the build finished) |
 | `site.creation_failed.v1` | — |
 | `site.published.v1` | — |
 | `site.suspended.v1`, `site.resumed.v1` | — |
-| `site.address_changed.v1` | old and new addresses |
+| `site.address_changed.v1` | `old`, `new`: full origins such as `https://stmarys.jellycube.cc` |
 | `site.domain_changed.v1` | `domain`, `status` (`active`, `failing` or `none`): the site's own domain changed |
-| `site.deleted.v1` | — |
-| `site.content_removed.v1` | `action`, `target`, `reasonCode`: Jellycube's support team removed an image, unpublished a page or suspended the site |
+| `site.deleted.v1` | — (sent once everything is erased) |
+| `site.content_removed.v1` | `action` (`remove_image`, `hide_page` or `suspend_site`), `target`, `reasonCode` (`legal_request`, `abuse`, `privacy` or `other`): Jellycube's support team did this |
 
 - Ignore unknown types and unknown fields. New ones may be added.
+- Events can arrive a minute or two late and **in another order** than they happened. Compare `occurredAt`
+  with what's stored, or read `sites.get` and save that.
+- Answer within 10 seconds.
 - Keep `onEvent` fast and idempotent: update a status or queue a job. If it throws, the package
   answers an error and Jellycube retries later.
 - The webhook URL must be public `https:`.

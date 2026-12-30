@@ -13,15 +13,15 @@ direction, is signed with **JC-SIG-v1** (HMAC-SHA256 with the host's key secret)
 
 ## Packages
 
-| Language | Install | Import | Status (Nov 2026) |
+| Language | Install | Import | Status (Dec 2026) |
 | --- | --- | --- | --- |
-| JavaScript / TypeScript server: Node 20+, Bun, Deno, Cloudflare Workers | `npm install @jellycube/server@next` | `import { createJellycube } from '@jellycube/server'` | On npm, `1.0.0-alpha.9`. No dependencies |
-| Browser | `npm install @jellycube/client@next`, or a `<script>` from jsDelivr that sets `window.JellycubeClient` | `import { mountJellycubeEditor } from '@jellycube/client'` | On npm, `1.0.0-alpha.9`. No dependencies. Works with any server language |
+| JavaScript / TypeScript server: Node 20+, Bun, Deno, Cloudflare Workers | `npm install @jellycube/server@next` | `import { createJellycube } from '@jellycube/server'` | On npm, `1.0.0-alpha.10`. No dependencies |
+| Browser | `npm install @jellycube/client@next`, or a `<script>` from jsDelivr that sets `window.JellycubeClient` | `import { mountJellycubeEditor } from '@jellycube/client'` | On npm, `1.0.0-alpha.10`. No dependencies. Works with any server language |
 | Python 3.10+ (WSGI, ASGI, Django) | `pip install jellycube-host` | `from jellycube_host import create_jellycube` | Built and tested, **not on PyPI yet** |
 | PHP 8.1+ (plain PHP, WordPress, Laravel) | `composer require jellycube/host`, or the bundled `autoload.php` | `use Jellycube\Host\Jellycube;` | Built and tested, **not on Packagist yet** |
 | Anything else | — | — | Implement `protocol.md` by hand |
 
-- **Pin an exact version** while the packages are alpha (for example `1.0.0-alpha.9`), and
+- **Pin an exact version** while the packages are alpha (for example `1.0.0-alpha.10`), and
   read the package README on npm for the version you install. Server and client share one
   version number, so keep them in step.
 - **Check availability first:** `npm view @jellycube/server dist-tags`, `pip index versions
@@ -104,6 +104,18 @@ The browser needs two non-secret values: `hostId` and the **editor origin**. On 
 production service the editor origin is `https://api.jellycube.app`, the same origin as the
 API URL in the credentials. Expose them through the admin's normal public config,
 for example `VITE_…` or `NEXT_PUBLIC_…`.
+
+## Network, firewall and security headers
+
+- **Out:** the host's server calls `https://api.jellycube.app` (port 443).
+- **In:** Jellycube calls `<public URL>/jellycube/*` from the internet. It has **no fixed list of addresses**,
+  so don't filter by IP: let those paths through a firewall, bot check or basic-auth wall. The signature
+  is the protection.
+- **How long Jellycube waits:** 8 seconds for collections and theme, 3 seconds for islands, 10 seconds for
+  webhooks. A slower answer counts as a failure.
+- **The admin page's own Content-Security-Policy**, when it has one, needs
+  `frame-src https://api.jellycube.app`. With a cross-origin `tokenUrl`, also that origin in `connect-src`;
+  with the `<script>` build, its CDN in `script-src`.
 
 ## Where sites go live
 
