@@ -145,6 +145,7 @@ IDs and calls `onEvent(event)` once per event:
 | `site.published.v1` | — |
 | `site.suspended.v1`, `site.resumed.v1` | — |
 | `site.address_changed.v1` | old and new addresses |
+| `site.domain_changed.v1` | `domain`, `status` (`active`, `failing` or `none`): the site's own domain changed |
 | `site.deleted.v1` | — |
 | `site.content_removed.v1` | `action`, `target`, `reasonCode`: Jellycube's support team removed an image, unpublished a page or suspended the site |
 
@@ -199,6 +200,32 @@ const now = await jellycube.domain.get({ tenantRef });
   hostname.
 - `domain.claim` and `domain.remove` no longer exist (the signed `PUT` and `DELETE /domain`
   answer `405`). Use `domain.get` to show the address and its status in the host's admin.
+
+## A site's own domain
+
+One community's own domain for its website (`www.stmarys.org.au`), beside the default address. Not
+the integration's domain above: **the host adds this one from code** and shows the DNS steps in its
+own admin.
+
+```ts
+const own = await jellycube.sites.setDomain({ tenantRef, siteId, domain: 'www.stmarys.org.au' });
+// { domain, status: 'pending', records: [{ type, name, value }, …], problem, checkedAt, verifiedAt }
+await jellycube.sites.getDomain({ tenantRef, siteId });    // checks again, at most every 30 s
+await jellycube.sites.removeDomain({ tenantRef, siteId });
+```
+
+- Build a screen that shows both `records` as given, the `status` (`pending`, `active`, `failing`) and
+  the `problem` in plain words: `ownership_record_missing` (TXT), `routing_record_missing` (CNAME),
+  `certificate_pending` (wait), `address_taken`, `saas_unavailable` (wait).
+- Jellycube checks in the background and sends `site.domain_changed.v1`. **On `active`, add
+  `https://<domain>` to the origins the host's APIs accept for that site, then answer 2xx**: the default
+  address starts sending visitors to the own domain only after that answer. On `none`, remove it.
+- Any name works, with or without `www`, and is kept exactly. A name without `www` needs a DNS company
+  that allows a CNAME, ALIAS or flattened record there; otherwise use `www` and forward the short name.
+- One per site. A different name while one is active answers `409 domain_limit_reached`: remove it first.
+- `sites.get` answers `ownDomain` (or `null`); `address` stays the default address. Previews and share
+  links stay on the default address.
+- Only let the people who may manage the community's website change it: Jellycube trusts the signed call.
 
 ## Cookie notice
 

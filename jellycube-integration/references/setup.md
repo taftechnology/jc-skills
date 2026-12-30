@@ -15,13 +15,13 @@ direction, is signed with **JC-SIG-v1** (HMAC-SHA256 with the host's key secret)
 
 | Language | Install | Import | Status (Nov 2026) |
 | --- | --- | --- | --- |
-| JavaScript / TypeScript server: Node 20+, Bun, Deno, Cloudflare Workers | `npm install @jellycube/server@next` | `import { createJellycube } from '@jellycube/server'` | On npm, `1.0.0-alpha.7`. No dependencies |
-| Browser | `npm install @jellycube/client@next`, or a `<script>` from jsDelivr that sets `window.JellycubeClient` | `import { mountJellycubeEditor } from '@jellycube/client'` | On npm, `1.0.0-alpha.7`. No dependencies. Works with any server language |
+| JavaScript / TypeScript server: Node 20+, Bun, Deno, Cloudflare Workers | `npm install @jellycube/server@next` | `import { createJellycube } from '@jellycube/server'` | On npm, `1.0.0-alpha.8`. No dependencies |
+| Browser | `npm install @jellycube/client@next`, or a `<script>` from jsDelivr that sets `window.JellycubeClient` | `import { mountJellycubeEditor } from '@jellycube/client'` | On npm, `1.0.0-alpha.8`. No dependencies. Works with any server language |
 | Python 3.10+ (WSGI, ASGI, Django) | `pip install jellycube-host` | `from jellycube_host import create_jellycube` | Built and tested, **not on PyPI yet** |
 | PHP 8.1+ (plain PHP, WordPress, Laravel) | `composer require jellycube/host`, or the bundled `autoload.php` | `use Jellycube\Host\Jellycube;` | Built and tested, **not on Packagist yet** |
 | Anything else | — | — | Implement `protocol.md` by hand |
 
-- **Pin an exact version** while the packages are alpha (for example `1.0.0-alpha.7`), and
+- **Pin an exact version** while the packages are alpha (for example `1.0.0-alpha.8`), and
   read the package README on npm for the version you install. Server and client share one
   version number, so keep them in step.
 - **Check availability first:** `npm view @jellycube/server dist-tags`, `pip index versions
